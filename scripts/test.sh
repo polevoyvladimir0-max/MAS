@@ -5,7 +5,7 @@ set -euo pipefail
 COMPOSE_FILE="infrastructure/docker-compose.yml"
 export COMPOSE_PROJECT_NAME=mas
 
-REQUIRED_PORTS=(5432 6379 9000)
+REQUIRED_PORTS=(5433 6380 9001)
 SERVICES="postgres redis minio"
 
 # ── Colors ────────────────────────────────────────────────────────────

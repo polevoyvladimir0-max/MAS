@@ -6,7 +6,7 @@ class AgentSettings(BaseSettings):
     WS_URL: str = "ws://localhost:8000/ws/capture"
 
     # MinIO / S3
-    MINIO_ENDPOINT: str = "localhost:9000"
+    MINIO_ENDPOINT: str = "localhost:9001"
     MINIO_ACCESS_KEY: str = "minioadmin"
     MINIO_SECRET_KEY: str = "minioadmin123"
     MINIO_SECURE: bool = False

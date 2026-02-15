@@ -27,7 +27,7 @@ def _get_sync_engine():
         # Convert async URL to sync
         async_url = os.environ.get(
             "DATABASE_URL",
-            "postgresql+asyncpg://dental:dental_secret@localhost:5432/dental_agent",
+            "postgresql+asyncpg://dental:dental_secret@localhost:5433/dental_agent",
         )
         sync_url = async_url.replace("+asyncpg", "")
         _sync_engine = create_engine(sync_url, echo=False, pool_size=5, max_overflow=10)
@@ -52,7 +52,7 @@ def get_sync_s3_client():
     """Return a cached sync boto3 S3 client for MinIO."""
     global _sync_s3_client
     if _sync_s3_client is None:
-        endpoint_url = os.environ.get("MINIO_ENDPOINT", "http://localhost:9000")
+        endpoint_url = os.environ.get("MINIO_ENDPOINT", "http://localhost:9001")
         access_key = os.environ.get("MINIO_ACCESS_KEY", "minioadmin")
         secret_key = os.environ.get("MINIO_SECRET_KEY", "minioadmin123")
         _sync_s3_client = boto3.client(

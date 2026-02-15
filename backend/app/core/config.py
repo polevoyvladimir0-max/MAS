@@ -9,19 +9,19 @@ class Settings(BaseSettings):
 
     # Database
     DATABASE_URL: str = (
-        "postgresql+asyncpg://dental:dental_secret@localhost:5432/dental_agent"
+        "postgresql+asyncpg://dental:dental_secret@localhost:5433/dental_agent"
     )
     DATABASE_ECHO: bool = False
 
     # Redis
-    REDIS_URL: str = "redis://localhost:6379/0"
+    REDIS_URL: str = "redis://localhost:6380/0"
 
     # Celery
-    CELERY_BROKER_URL: str = "redis://localhost:6379/1"
-    CELERY_RESULT_BACKEND: str = "redis://localhost:6379/2"
+    CELERY_BROKER_URL: str = "redis://localhost:6380/1"
+    CELERY_RESULT_BACKEND: str = "redis://localhost:6380/2"
 
     # MinIO / S3
-    MINIO_ENDPOINT: str = "http://localhost:9000"
+    MINIO_ENDPOINT: str = "http://localhost:9001"
     MINIO_ACCESS_KEY: str = "minioadmin"
     MINIO_SECRET_KEY: str = "minioadmin123"
     MINIO_BUCKET_AUDIO: str = "audio"

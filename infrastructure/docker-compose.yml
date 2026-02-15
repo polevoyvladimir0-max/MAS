@@ -8,7 +8,7 @@ services:
       POSTGRES_USER: dental
       POSTGRES_PASSWORD: dental_secret
     ports:
-      - "5432:5432"
+      - "5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./init-db.sql:/docker-entrypoint-initdb.d/01-init.sql
@@ -23,7 +23,7 @@ services:
     container_name: dental_redis
     restart: unless-stopped
     ports:
-      - "6379:6379"
+      - "6380:6379"
     volumes:
       - redis_data:/data
     healthcheck:
@@ -41,8 +41,8 @@ services:
       MINIO_ROOT_USER: minioadmin
       MINIO_ROOT_PASSWORD: minioadmin123
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - "9001:9000"
+      - "9002:9001"
     volumes:
       - minio_data:/data
     healthcheck:
