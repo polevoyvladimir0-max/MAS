@@ -3,8 +3,7 @@
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import StatusBadge from "./components/StatusBadge";
-
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api/v1";
+import { apiFetch } from "@/lib/api";
 const POLL_MS = 10_000;
 
 interface Encounter {
@@ -55,7 +54,7 @@ export default function DashboardPage() {
 
   const fetchEncounters = useCallback(async () => {
     try {
-      const res = await fetch(`${API_BASE}/encounters/`);
+      const res = await apiFetch("/encounters/");
       if (!res.ok) {
         setError("Не удалось загрузить визиты");
         return;

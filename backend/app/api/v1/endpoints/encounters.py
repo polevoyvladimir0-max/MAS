@@ -19,6 +19,7 @@ from app.schemas.clinical_note import NoteResponse
 from app.schemas.encounter import (
     EncounterCreate,
     EncounterListResponse,
+    EncounterRemoteResponse,
     EncounterResponse,
 )
 from app.schemas.pipeline_job import PipelineJobResponse
@@ -131,13 +132,17 @@ async def list_encounters(
 
 @router.get(
     "/{qr_token}",
-    response_model=EncounterResponse,
+    response_model=EncounterRemoteResponse,
 )
 async def get_encounter_by_qr_token(
     qr_token: str,
     db: AsyncSession = Depends(get_db),
 ) -> Encounter:
-    """Lookup encounter by QR token. Used by PWA remote — no auth required."""
+    """Lookup encounter by QR token. Used by PWA remote — no auth required.
+
+    Returns minimal data (no doctor_id, patient_id, clinic_id).
+    """
+    # TODO: add rate limiting (slowapi) — public endpoint, brute-force vector
     result = await db.execute(
         select(Encounter).where(
             Encounter.qr_token == qr_token,
@@ -164,16 +169,22 @@ async def get_encounter_note_status(
     """Get current note + pipeline status for encounter. Used by frontend for polling."""
     encounter = await _get_encounter_for_clinic(encounter_id, current_user.clinic_id, db)
 
-    # Get clinical note
+    # Get clinical note (defense-in-depth: clinic_id filter)
     note_result = await db.execute(
-        select(ClinicalNote).where(ClinicalNote.encounter_id == encounter_id)
+        select(ClinicalNote).where(
+            ClinicalNote.encounter_id == encounter_id,
+            ClinicalNote.clinic_id == current_user.clinic_id,
+        )
     )
     note = note_result.scalar_one_or_none()
 
-    # Get latest pipeline job
+    # Get latest pipeline job (defense-in-depth: clinic_id filter)
     pipeline_result = await db.execute(
         select(PipelineJob)
-        .where(PipelineJob.encounter_id == encounter_id)
+        .where(
+            PipelineJob.encounter_id == encounter_id,
+            PipelineJob.clinic_id == current_user.clinic_id,
+        )
         .order_by(PipelineJob.created_at.desc())
         .limit(1)
     )

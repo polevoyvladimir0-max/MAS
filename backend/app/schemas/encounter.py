@@ -23,6 +23,16 @@ class EncounterResponse(BaseModel):
     created_at: datetime
 
 
+class EncounterRemoteResponse(BaseModel):
+    """Minimal response for PWA remote — no sensitive IDs."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    status: str
+    created_at: datetime
+
+
 class EncounterListResponse(BaseModel):
     items: list[EncounterResponse]
     total: int

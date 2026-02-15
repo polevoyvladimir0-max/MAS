@@ -104,33 +104,33 @@
 
     <div class="section">
         <div class="section-title">Жалоба</div>
-        {% if draft.chief_complaint %}
+        {% if draft.get("chief_complaint") %}
         <p>{{ draft.chief_complaint }}</p>
         {% else %}
         <p class="no-data">Не указана</p>
         {% endif %}
     </div>
 
-    {% if draft.teeth %}
+    {% if draft.get("teeth") %}
     <div class="section">
         <div class="section-title">Зубы</div>
         {% for tooth in draft.teeth %}
         <div class="tooth-card">
-            <div class="tooth-number">Зуб {{ tooth.fdi_number }} (FDI)</div>
-            <p><strong>Диагноз:</strong> {{ tooth.diagnosis if tooth.diagnosis else "Не указан" }}</p>
-            {% if tooth.surfaces_involved %}
+            <div class="tooth-number">Зуб {{ tooth.get("fdi_number", "?") }} (FDI)</div>
+            <p><strong>Диагноз:</strong> {{ tooth.get("diagnosis", "Не указан") }}</p>
+            {% if tooth.get("surfaces_involved") %}
             <p><strong>Поверхности:</strong> {{ tooth.surfaces_involved | join(", ") }}</p>
             {% endif %}
-            {% if tooth.endo_details %}
+            {% if tooth.get("endo_details") %}
             <p><strong>Эндо:</strong>
-                Каналов: {{ tooth.endo_details.canals_found | default(0) }},
-                Ирригация: {{ "Да" if tooth.endo_details.irrigation_used else "Нет" }}
+                Каналов: {{ tooth.endo_details.get("canals_found", 0) }},
+                Ирригация: {{ "Да" if tooth.endo_details.get("irrigation_used") else "Нет" }}
             </p>
-            {% if tooth.endo_details.irrigation_solutions %}
+            {% if tooth.endo_details.get("irrigation_solutions") %}
             <p><strong>Растворы:</strong> {{ tooth.endo_details.irrigation_solutions | join(", ") }}</p>
             {% endif %}
             {% endif %}
-            {% if tooth.materials %}
+            {% if tooth.get("materials") %}
             <p><strong>Материалы:</strong> {{ tooth.materials | join(", ") }}</p>
             {% endif %}
         </div>

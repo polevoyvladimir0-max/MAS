@@ -8,6 +8,35 @@ import jinja2
 logger = logging.getLogger(__name__)
 
 
+# ── SSRF protection ──────────────────────────────────────────────────────
+
+
+def _blocked_url_fetcher(url: str, timeout=None, ssl_context=None):
+    """Block all external resource loading. Only data: URIs are allowed."""
+    if url.startswith("data:"):
+        from weasyprint.urls import default_url_fetcher
+
+        return default_url_fetcher(url, timeout=timeout, ssl_context=ssl_context)
+    logger.warning("Blocked external URL in PDF render: %s", url)
+    raise ValueError(f"External URL loading is blocked for security: {url}")
+
+
+# ── Singleton ────────────────────────────────────────────────────────────
+
+_pdf_generator: "PDFGenerator | None" = None
+
+
+def get_pdf_generator() -> "PDFGenerator":
+    """Return singleton PDFGenerator instance."""
+    global _pdf_generator
+    if _pdf_generator is None:
+        _pdf_generator = PDFGenerator()
+    return _pdf_generator
+
+
+# ── Generator ────────────────────────────────────────────────────────────
+
+
 class PDFGenerator:
     """Generate clinical note PDFs using WeasyPrint."""
 
@@ -17,6 +46,7 @@ class PDFGenerator:
         self.env = jinja2.Environment(
             loader=jinja2.FileSystemLoader(str(template_dir)),
             autoescape=True,
+            undefined=jinja2.StrictUndefined,
         )
         self.env.filters["format_date"] = self._format_date
         self.env.filters["format_datetime"] = self._format_datetime
@@ -55,6 +85,12 @@ class PDFGenerator:
         teeth = draft.get("teeth", [])
         for tooth in teeth:
             if tooth.get("endo_details") and not isinstance(tooth["endo_details"], dict):
+                logger.warning(
+                    "Unexpected endo_details type for tooth %s: %s (expected dict, got %s)",
+                    tooth.get("fdi_number"),
+                    tooth["endo_details"],
+                    type(tooth["endo_details"]).__name__,
+                )
                 tooth["endo_details"] = {}
 
         return template.render(
@@ -68,10 +104,10 @@ class PDFGenerator:
         )
 
     def generate_pdf(self, html: str) -> bytes:
-        """Convert HTML to PDF bytes using WeasyPrint."""
+        """Convert HTML to PDF bytes. External URLs are blocked (SSRF protection)."""
         from weasyprint import HTML
 
         logger.info("Generating PDF from HTML (%d chars)", len(html))
-        pdf_bytes = HTML(string=html).write_pdf()
+        pdf_bytes = HTML(string=html, url_fetcher=_blocked_url_fetcher).write_pdf()
         logger.info("PDF generated: %d bytes", len(pdf_bytes))
         return pdf_bytes

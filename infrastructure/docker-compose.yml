@@ -66,6 +66,30 @@ services:
       echo 'Buckets created successfully';
       "
 
+  celery-worker:
+    build:
+      context: ..
+      dockerfile: workers/Dockerfile
+    command: celery -A workers.celery_app worker --loglevel=info --concurrency=2
+    environment:
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/1
+      - DATABASE_URL=postgresql://dental:dental_secret@postgres:5432/dental_agent
+      - MINIO_ENDPOINT=http://minio:9000
+      - MINIO_ACCESS_KEY=minioadmin
+      - MINIO_SECRET_KEY=minioadmin123
+      - MINIO_BUCKET_AUDIO=dental-audio
+      - ASR_PROVIDER=stub
+      - LLM_PROVIDER=stub
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      minio:
+        condition: service_started
+    restart: unless-stopped
+
 volumes:
   postgres_data:
   redis_data:

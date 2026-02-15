@@ -61,6 +61,18 @@ class MinIOStorage:
         logger.info("Downloaded s3://%s/%s (%d bytes)", self._bucket, key, len(data))
         return data
 
+    async def download_by_uri(self, uri: str) -> bytes:
+        """Download file by full s3://bucket/key URI."""
+        if not uri.startswith("s3://"):
+            raise ValueError(f"Invalid S3 URI: {uri}")
+        path = uri[5:]
+        bucket, key = path.split("/", 1)
+        async with self._session.client(**self._client_kwargs()) as s3:
+            response = await s3.get_object(Bucket=bucket, Key=key)
+            data = await response["Body"].read()
+        logger.info("Downloaded %s (%d bytes)", uri, len(data))
+        return data
+
     async def ensure_bucket(self) -> None:
         """Create bucket if not exists. Call on app startup."""
         async with self._session.client(**self._client_kwargs()) as s3:

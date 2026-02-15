@@ -46,7 +46,11 @@ class TestEncounterEndpoints:
         assert resp.status_code == 200
         data = resp.json()
         assert data["id"] == str(demo_encounter.id)
-        assert data["qr_token"] == demo_encounter.qr_token
+        assert data["status"] == demo_encounter.status
+        # EncounterRemoteResponse — no sensitive IDs (qr_token, doctor_id, clinic_id)
+        assert "qr_token" not in data
+        assert "doctor_id" not in data
+        assert "clinic_id" not in data
 
     async def test_get_encounter_invalid_token_returns_404(
         self,

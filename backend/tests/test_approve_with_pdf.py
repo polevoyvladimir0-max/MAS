@@ -3,8 +3,7 @@
 import secrets
 import os
 import sys
-from datetime import datetime, timezone
-from unittest.mock import AsyncMock, patch, MagicMock
+from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 import pytest
@@ -86,10 +85,11 @@ async def _seed_full(
 
 
 def _make_client():
-    """Build HTTPX client with mock storage."""
+    """Build HTTPX client with mock storage via DI."""
     mock_storage = AsyncMock()
     mock_storage.upload_file.return_value = "s3://audio/pdfs/test/note.pdf"
     mock_storage.download_file.return_value = b"%PDF-1.4 fake pdf content"
+    mock_storage.download_by_uri.return_value = b"%PDF-1.4 fake pdf content"
 
     async def _override_get_db():
         async with _get_session_factory()() as session:
@@ -191,10 +191,9 @@ class TestPDFDownload:
             await session.commit()
 
         client, mock_storage = _make_client()
-        # Patch get_minio_storage which is called directly in download_pdf
-        with patch("app.api.v1.endpoints.notes.get_minio_storage", return_value=mock_storage):
-            async with client:
-                resp = await client.get(f"/api/v1/notes/{note_id}/pdf")
+        # Storage is now injected via DI — no need for get_minio_storage patch
+        async with client:
+            resp = await client.get(f"/api/v1/notes/{note_id}/pdf")
         app.dependency_overrides.clear()
         assert resp.status_code == 200
         assert resp.headers["content-type"] == "application/pdf"

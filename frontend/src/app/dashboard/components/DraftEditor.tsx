@@ -2,8 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import ToothCard from "./ToothCard";
-
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api/v1";
+import { apiFetch } from "@/lib/api";
 
 interface DraftJson {
   chief_complaint?: string | null;
@@ -37,9 +36,8 @@ export default function DraftEditor({ noteId, draftJson, readOnly, onSaved }: Dr
     if (readOnly) return;
     setSaving(true);
     try {
-      const res = await fetch(`${API_BASE}/notes/${noteId}`, {
+      const res = await apiFetch(`/notes/${noteId}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ draft_json: updatedDraft }),
       });
       if (res.ok) {

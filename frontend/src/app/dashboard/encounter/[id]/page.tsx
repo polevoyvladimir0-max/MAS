@@ -1,11 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useParams } from "next/navigation";
 import Link from "next/link";
 import StatusBadge from "../../components/StatusBadge";
 import DraftEditor from "../../components/DraftEditor";
-
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api/v1";
+import { apiFetch } from "@/lib/api";
 const POLL_MS = 3_000;
 
 /* ── Types ────────────────────────────────────────────────────────────── */
@@ -50,12 +50,8 @@ const PIPELINE_STEPS: Record<string, { label: string; progress: number }> = {
 
 /* ── Component ────────────────────────────────────────────────────────── */
 
-export default function EncounterPage({
-  params,
-}: {
-  params: { id: string };
-}) {
-  const encounterId = params.id;
+export default function EncounterPage() {
+  const { id: encounterId } = useParams<{ id: string }>();
 
   const [data, setData] = useState<NoteStatusResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -71,7 +67,7 @@ export default function EncounterPage({
 
   const fetchStatus = useCallback(async () => {
     try {
-      const res = await fetch(`${API_BASE}/encounters/${encounterId}/note-status`);
+      const res = await apiFetch(`/encounters/${encounterId}/note-status`);
       if (!res.ok) {
         setError("Не удалось загрузить данные");
         return;
@@ -86,11 +82,14 @@ export default function EncounterPage({
     }
   }, [encounterId]);
 
+  const shouldPoll = !data || !["completed", "approved"].includes(data.encounter_status ?? "");
+
   useEffect(() => {
     fetchStatus();
+    if (!shouldPoll) return;
     const interval = setInterval(fetchStatus, POLL_MS);
     return () => clearInterval(interval);
-  }, [fetchStatus]);
+  }, [fetchStatus, shouldPoll]);
 
   /* ── Approve handler ────────────────────────────────────────────────── */
 
@@ -99,7 +98,7 @@ export default function EncounterPage({
     setApproving(true);
     setShowConfirmDialog(false);
     try {
-      const res = await fetch(`${API_BASE}/notes/${data.note.id}/approve`, {
+      const res = await apiFetch(`/notes/${data.note.id}/approve`, {
         method: "POST",
       });
       if (res.ok) {
@@ -122,7 +121,7 @@ export default function EncounterPage({
   const handleDownloadPdf = useCallback(async () => {
     if (!data?.note) return;
     try {
-      const res = await fetch(`${API_BASE}/notes/${data.note.id}/pdf`);
+      const res = await apiFetch(`/notes/${data.note.id}/pdf`);
       if (!res.ok) {
         showToast("PDF ещё не готов");
         return;
