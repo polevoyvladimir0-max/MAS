@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <style>
+        @page { size: A4; margin: 20mm; }
+        body {
+            font-family: "PT Sans", Arial, sans-serif;
+            font-size: 12pt;
+            color: #1a1a1a;
+            line-height: 1.5;
+        }
+        .header {
+            text-align: center;
+            border-bottom: 2px solid #0d9488;
+            padding-bottom: 10px;
+            margin-bottom: 15px;
+        }
+        .clinic-name {
+            font-size: 18pt;
+            font-weight: bold;
+            color: #0d9488;
+        }
+        .clinic-address {
+            font-size: 10pt;
+            color: #666;
+        }
+        h2 {
+            color: #0d9488;
+            font-size: 15pt;
+            margin-top: 20px;
+            margin-bottom: 10px;
+        }
+        .section {
+            margin-top: 15px;
+        }
+        .section-title {
+            font-weight: bold;
+            font-size: 13pt;
+            color: #0d9488;
+            border-bottom: 1px solid #e5e7eb;
+            padding-bottom: 3px;
+            margin-bottom: 8px;
+        }
+        .patient-info p {
+            margin: 2px 0;
+        }
+        .tooth-card {
+            border: 1px solid #d1d5db;
+            border-radius: 4px;
+            padding: 10px;
+            margin: 8px 0;
+            page-break-inside: avoid;
+        }
+        .tooth-number {
+            font-size: 14pt;
+            font-weight: bold;
+            color: #0d9488;
+        }
+        .tooth-card p {
+            margin: 3px 0;
+        }
+        .warning {
+            background: #fef3c7;
+            border-left: 4px solid #f59e0b;
+            padding: 8px 12px;
+            margin: 5px 0;
+            font-size: 11pt;
+        }
+        .signature {
+            margin-top: 30px;
+            border-top: 1px solid #9ca3af;
+            padding-top: 10px;
+        }
+        .stamp {
+            color: #6b7280;
+            font-style: italic;
+            font-size: 10pt;
+        }
+        .no-data {
+            color: #9ca3af;
+            font-style: italic;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div class="clinic-name">{{ clinic.name }}</div>
+        {% if clinic.address %}
+        <div class="clinic-address">{{ clinic.address }}</div>
+        {% endif %}
+    </div>
+
+    <h2>&#x1F9B7; &#x41C;&#x435;&#x434;&#x438;&#x446;&#x438;&#x43D;&#x441;&#x43A;&#x430;&#x44F; &#x43A;&#x430;&#x440;&#x442;&#x430; &#x441;&#x442;&#x43E;&#x43C;&#x430;&#x442;&#x43E;&#x43B;&#x43E;&#x433;&#x438;&#x447;&#x435;&#x441;&#x43A;&#x43E;&#x433;&#x43E; &#x431;&#x43E;&#x43B;&#x44C;&#x43D;&#x43E;&#x433;&#x43E;</h2>
+
+    <div class="section patient-info">
+        <div class="section-title">Пациент</div>
+        <p><strong>ФИО:</strong> {{ patient.full_name }}</p>
+        {% if patient.birth_date %}
+        <p><strong>Дата рождения:</strong> {{ patient.birth_date | format_date }}</p>
+        {% endif %}
+        <p><strong>Дата приёма:</strong> {{ encounter.created_at | format_date }}</p>
+    </div>
+
+    <div class="section">
+        <div class="section-title">Жалоба</div>
+        {% if draft.chief_complaint %}
+        <p>{{ draft.chief_complaint }}</p>
+        {% else %}
+        <p class="no-data">Не указана</p>
+        {% endif %}
+    </div>
+
+    {% if draft.teeth %}
+    <div class="section">
+        <div class="section-title">Зубы</div>
+        {% for tooth in draft.teeth %}
+        <div class="tooth-card">
+            <div class="tooth-number">Зуб {{ tooth.fdi_number }} (FDI)</div>
+            <p><strong>Диагноз:</strong> {{ tooth.diagnosis if tooth.diagnosis else "Не указан" }}</p>
+            {% if tooth.surfaces_involved %}
+            <p><strong>Поверхности:</strong> {{ tooth.surfaces_involved | join(", ") }}</p>
+            {% endif %}
+            {% if tooth.endo_details %}
+            <p><strong>Эндо:</strong>
+                Каналов: {{ tooth.endo_details.canals_found | default(0) }},
+                Ирригация: {{ "Да" if tooth.endo_details.irrigation_used else "Нет" }}
+            </p>
+            {% if tooth.endo_details.irrigation_solutions %}
+            <p><strong>Растворы:</strong> {{ tooth.endo_details.irrigation_solutions | join(", ") }}</p>
+            {% endif %}
+            {% endif %}
+            {% if tooth.materials %}
+            <p><strong>Материалы:</strong> {{ tooth.materials | join(", ") }}</p>
+            {% endif %}
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if warnings %}
+    <div class="section">
+        <div class="section-title">Предупреждения валидатора</div>
+        {% for w in warnings %}
+        <div class="warning">&#x26A0;&#xFE0F; {{ w.message }}</div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <div class="signature">
+        <p><strong>Врач:</strong> {{ doctor.full_name }}{% if doctor.specialty %} ({{ doctor.specialty }}){% endif %}</p>
+        <p class="stamp">Подписано электронно: {{ approved_at | format_datetime }}</p>
+    </div>
+</body>
+</html>

@@ -1,0 +1,77 @@
+"""PDF generation service using WeasyPrint + Jinja2."""
+
+import logging
+from pathlib import Path
+
+import jinja2
+
+logger = logging.getLogger(__name__)
+
+
+class PDFGenerator:
+    """Generate clinical note PDFs using WeasyPrint."""
+
+    def __init__(self, template_dir: str | Path | None = None):
+        if template_dir is None:
+            template_dir = Path(__file__).parent.parent / "templates"
+        self.env = jinja2.Environment(
+            loader=jinja2.FileSystemLoader(str(template_dir)),
+            autoescape=True,
+        )
+        self.env.filters["format_date"] = self._format_date
+        self.env.filters["format_datetime"] = self._format_datetime
+
+    @staticmethod
+    def _format_date(dt) -> str:
+        if dt is None:
+            return ""
+        if hasattr(dt, "strftime"):
+            return dt.strftime("%d.%m.%Y")
+        return str(dt)
+
+    @staticmethod
+    def _format_datetime(dt) -> str:
+        if dt is None:
+            return ""
+        if hasattr(dt, "strftime"):
+            return dt.strftime("%d.%m.%Y %H:%M")
+        return str(dt)
+
+    def render_html(
+        self,
+        note,
+        encounter,
+        patient,
+        doctor,
+        clinic,
+    ) -> str:
+        """Render clinical note as HTML string."""
+        template = self.env.get_template("clinical_note.html")
+
+        # Build draft dict — handle both dict and None
+        draft = note.draft_json or {}
+
+        # Normalize teeth — ensure each tooth has endo_details as dict
+        teeth = draft.get("teeth", [])
+        for tooth in teeth:
+            if tooth.get("endo_details") and not isinstance(tooth["endo_details"], dict):
+                tooth["endo_details"] = {}
+
+        return template.render(
+            clinic=clinic,
+            patient=patient,
+            encounter=encounter,
+            doctor=doctor,
+            draft=draft,
+            warnings=note.validation_warnings or [],
+            approved_at=note.approved_at,
+        )
+
+    def generate_pdf(self, html: str) -> bytes:
+        """Convert HTML to PDF bytes using WeasyPrint."""
+        from weasyprint import HTML
+
+        logger.info("Generating PDF from HTML (%d chars)", len(html))
+        pdf_bytes = HTML(string=html).write_pdf()
+        logger.info("PDF generated: %d bytes", len(pdf_bytes))
+        return pdf_bytes

@@ -1,4 +1,4 @@
-"""Encounter endpoints — CRUD + QR token lookup."""
+"""Encounter endpoints — CRUD + QR token lookup + note polling."""
 
 import logging
 from uuid import UUID
@@ -9,19 +9,51 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
 from app.db.session import get_db
+from app.models.clinical_note import ClinicalNote
 from app.models.encounter import Encounter
 from app.models.enums import EncounterStatus
 from app.models.patient import Patient
+from app.models.pipeline_job import PipelineJob
 from app.models.user import User
+from app.schemas.clinical_note import NoteResponse
 from app.schemas.encounter import (
     EncounterCreate,
     EncounterListResponse,
     EncounterResponse,
 )
+from app.schemas.pipeline_job import PipelineJobResponse
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/encounters", tags=["encounters"])
+
+
+# ── Private helpers ───────────────────────────────────────────────────────
+
+
+async def _get_encounter_for_clinic(
+    encounter_id: UUID,
+    clinic_id: UUID,
+    db: AsyncSession,
+) -> Encounter:
+    """Fetch encounter with tenant isolation."""
+    result = await db.execute(
+        select(Encounter).where(
+            Encounter.id == encounter_id,
+            Encounter.clinic_id == clinic_id,
+            Encounter.is_deleted == False,  # noqa: E712
+        )
+    )
+    encounter = result.scalar_one_or_none()
+    if encounter is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Encounter {encounter_id} not found",
+        )
+    return encounter
+
+
+# ── Endpoints ─────────────────────────────────────────────────────────────
 
 
 @router.post(
@@ -35,7 +67,7 @@ async def create_encounter(
     current_user: User = Depends(get_current_user),
 ) -> Encounter:
     """Create a new encounter. Generates qr_token automatically."""
-    # Fix 4: FK existence + tenant check for doctor
+    # FK existence + tenant check for doctor
     doctor = await db.get(User, payload.doctor_id)
     if not doctor or doctor.clinic_id != current_user.clinic_id:
         raise HTTPException(
@@ -43,7 +75,7 @@ async def create_encounter(
             detail=f"Doctor {payload.doctor_id} not found in current clinic",
         )
 
-    # Fix 4: FK existence + tenant check for patient (optional)
+    # FK existence + tenant check for patient (optional)
     if payload.patient_id is not None:
         patient = await db.get(Patient, payload.patient_id)
         if not patient or patient.clinic_id != current_user.clinic_id:
@@ -119,3 +151,37 @@ async def get_encounter_by_qr_token(
             detail="Encounter not found for the provided QR token",
         )
     return encounter
+
+
+@router.get(
+    "/{encounter_id}/note-status",
+)
+async def get_encounter_note_status(
+    encounter_id: UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> dict:
+    """Get current note + pipeline status for encounter. Used by frontend for polling."""
+    encounter = await _get_encounter_for_clinic(encounter_id, current_user.clinic_id, db)
+
+    # Get clinical note
+    note_result = await db.execute(
+        select(ClinicalNote).where(ClinicalNote.encounter_id == encounter_id)
+    )
+    note = note_result.scalar_one_or_none()
+
+    # Get latest pipeline job
+    pipeline_result = await db.execute(
+        select(PipelineJob)
+        .where(PipelineJob.encounter_id == encounter_id)
+        .order_by(PipelineJob.created_at.desc())
+        .limit(1)
+    )
+    job = pipeline_result.scalar_one_or_none()
+
+    return {
+        "encounter_id": str(encounter_id),
+        "encounter_status": encounter.status,
+        "note": NoteResponse.model_validate(note) if note else None,
+        "pipeline": PipelineJobResponse.model_validate(job) if job else None,
+    }
