@@ -1,6 +1,7 @@
 """Task 1: Download audio from MinIO -> VAD -> Re-upload processed audio."""
 
 import logging
+import os
 from uuid import uuid4
 
 from workers.celery_app import celery_app
@@ -13,6 +14,9 @@ from workers.tasks.helpers import (
 )
 
 logger = logging.getLogger(__name__)
+
+# VAD is optional — controlled by env var
+VAD_ENABLED = os.environ.get("VAD_ENABLED", "false").lower() in ("true", "1", "yes")
 
 
 @celery_app.task(bind=True, name="tasks.process_audio", max_retries=2, default_retry_delay=10)
@@ -38,9 +42,25 @@ def task_process_audio(self, job_id: str, audio_record_id: str) -> dict:
             job_id, encounter_id, len(audio_data), audio_record.file_uri,
         )
 
-        # TODO: integrate silero-vad (Phase 4B)
-        # For now, pass through audio unchanged
-        vad_audio_data = audio_data
+        # VAD: strip silence (if enabled)
+        if VAD_ENABLED:
+            try:
+                from workers.providers.vad import strip_silence
+                original_size = len(audio_data)
+                vad_audio_data = strip_silence(audio_data)
+                logger.info(
+                    "[job=%s enc=%s] VAD: %d bytes -> %d bytes (%.0f%% kept)",
+                    job_id, encounter_id, original_size, len(vad_audio_data),
+                    100 * len(vad_audio_data) / max(original_size, 1),
+                )
+            except ImportError:
+                logger.warning("[job=%s] VAD enabled but silero-vad not installed, skipping", job_id)
+                vad_audio_data = audio_data
+            except Exception as e:
+                logger.warning("[job=%s] VAD failed, using original audio: %s", job_id, e)
+                vad_audio_data = audio_data
+        else:
+            vad_audio_data = audio_data
 
         # Re-upload processed audio
         vad_key = f"audio/vad/{encounter_id}/{uuid4()}.opus"

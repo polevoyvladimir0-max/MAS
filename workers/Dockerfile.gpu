@@ -1,0 +1,57 @@
+# GPU Worker — NVIDIA CUDA + faster-whisper + llama-cpp-python
+# Build from repo root:
+#   docker build -f workers/Dockerfile.gpu -t mas-worker-gpu .
+#
+# Run:
+#   docker run --gpus all --rm --network mas_default mas-worker-gpu
+
+FROM nvidia/cuda:12.2.2-runtime-ubuntu22.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
+
+WORKDIR /app
+
+# System deps: Python 3.11 + ffmpeg + build tools
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    python3.11 python3.11-venv python3-pip python3.11-dev \
+    ffmpeg libpq-dev gcc g++ \
+    && ln -sf /usr/bin/python3.11 /usr/bin/python3 \
+    && ln -sf /usr/bin/python3.11 /usr/bin/python \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy project
+COPY backend/ /app/backend/
+COPY workers/ /app/workers/
+
+# Install base deps
+RUN pip install --no-cache-dir -e "/app/workers"
+
+# Install AI deps with CUDA support
+# llama-cpp-python with CUDA (cuBLAS)
+ENV CMAKE_ARGS="-DGGML_CUDA=on"
+RUN pip install --no-cache-dir \
+    faster-whisper>=1.0.0 \
+    torch --index-url https://download.pytorch.org/whl/cu121 \
+    llama-cpp-python>=0.2.0 \
+    httpx>=0.25.0
+
+ENV PYTHONPATH=/app/backend:/app
+
+# Model directories (mount as volumes)
+RUN mkdir -p /app/models/whisper /app/models/llm
+
+# Default env (override at runtime)
+ENV ASR_PROVIDER=faster_whisper
+ENV LLM_PROVIDER=llama_cpp
+ENV VAD_ENABLED=true
+ENV WHISPER_DEVICE=cuda
+ENV WHISPER_COMPUTE_TYPE=float16
+ENV LLM_N_GPU_LAYERS=999
+ENV WHISPER_MODELS_DIR=/app/models/whisper
+ENV LLM_MODEL_PATH=/app/models/llm/qwen2.5-7b-instruct-q4_k_m.gguf
+
+# Single worker, single process — GPU models are not thread-safe
+CMD ["celery", "-A", "workers.celery_app", "worker", \
+     "--loglevel=info", "--concurrency=1", "--pool=prefork"]
