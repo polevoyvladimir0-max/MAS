@@ -101,13 +101,16 @@ async def retry_pipeline_job(
             detail=f"PipelineJob {job_id} not found",
         )
 
+    if job.status == PipelineJobStatus.DONE.value:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Job already completed successfully. Create new encounter for re-processing.",
+        )
+
     if job.status != PipelineJobStatus.ERROR.value:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=(
-                f"Cannot retry: job status is '{job.status}', "
-                f"expected '{PipelineJobStatus.ERROR.value}'."
-            ),
+            detail=f"Cannot retry job in status '{job.status}'. Only 'error' jobs can be retried.",
         )
 
     # Reset job state

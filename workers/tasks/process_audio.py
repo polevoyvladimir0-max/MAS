@@ -24,14 +24,18 @@ def task_process_audio(self, job_id: str, audio_record_id: str) -> dict:
 
         # Load audio_record to get file_uri
         from app.models.audio_record import AudioRecord
+
         audio_record = session.get(AudioRecord, audio_record_id)
         if audio_record is None:
             raise ValueError(f"AudioRecord {audio_record_id} not found")
 
+        encounter_id = str(audio_record.encounter_id)
+
         # Download original audio
         audio_data = sync_download_uri(audio_record.file_uri)
         logger.info(
-            "Downloaded audio: %d bytes from %s", len(audio_data), audio_record.file_uri
+            "[job=%s enc=%s] Downloaded audio: %d bytes from %s",
+            job_id, encounter_id, len(audio_data), audio_record.file_uri,
         )
 
         # TODO: integrate silero-vad (Phase 4B)
@@ -39,7 +43,6 @@ def task_process_audio(self, job_id: str, audio_record_id: str) -> dict:
         vad_audio_data = audio_data
 
         # Re-upload processed audio
-        encounter_id = str(audio_record.encounter_id)
         vad_key = f"audio/vad/{encounter_id}/{uuid4()}.opus"
         vad_uri = sync_upload(vad_audio_data, vad_key, content_type="audio/opus")
 
@@ -48,7 +51,7 @@ def task_process_audio(self, job_id: str, audio_record_id: str) -> dict:
         # NOTE: Status remains 'vad_processing' after this task completes.
         # Next task (run_asr) will set 'asr_running' at its start.
         # This is by design — each task owns its own status transition.
-        logger.info("VAD complete: job=%s vad_uri=%s", job_id, vad_uri)
+        logger.info("[job=%s enc=%s] VAD complete, vad_uri=%s", job_id, encounter_id, vad_uri)
 
         return {"job_id": job_id, "vad_audio_uri": vad_uri}
 

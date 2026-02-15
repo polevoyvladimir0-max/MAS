@@ -52,6 +52,9 @@ def task_validate_rules(self, _prev_result: dict | None, job_id: str, note_id: s
         from app.models.encounter import Encounter
         from app.models.pipeline_job import PipelineJob
 
+        job = session.get(PipelineJob, job_id)
+        encounter_id = str(job.encounter_id) if job else "?"
+
         note = session.get(ClinicalNote, note_id)
         if note is None:
             raise ValueError(f"ClinicalNote {note_id} not found")
@@ -68,8 +71,9 @@ def task_validate_rules(self, _prev_result: dict | None, job_id: str, note_id: s
         if encounter:
             encounter.status = "draft_ready"
 
-        # Update job
-        job = session.get(PipelineJob, job_id)
+        # Update job — reuse job loaded above
+        if job is None:
+            job = session.get(PipelineJob, job_id)
         if job:
             job.status = "done"
             job.current_step = None
@@ -78,8 +82,9 @@ def task_validate_rules(self, _prev_result: dict | None, job_id: str, note_id: s
         session.commit()
 
         logger.info(
-            "Validation complete: job=%s warnings=%d note_status=draft_ready",
+            "[job=%s enc=%s] Validation complete, %d warnings, note_status=draft_ready",
             job_id,
+            encounter_id,
             len(warnings),
         )
         return {"job_id": job_id, "warnings_count": len(warnings)}

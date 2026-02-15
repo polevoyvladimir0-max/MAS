@@ -231,6 +231,26 @@ async def capture_upload(
             ),
         )
 
+    # Check for active pipeline — prevent duplicate uploads
+    active_job_result = await db.execute(
+        select(PipelineJob).where(
+            PipelineJob.encounter_id == encounter_id,
+            PipelineJob.status.not_in([
+                PipelineJobStatus.ERROR.value,
+                PipelineJobStatus.DONE.value,
+            ]),
+        )
+    )
+    active_job = active_job_result.scalar_one_or_none()
+    if active_job is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                f"Pipeline already active for this encounter "
+                f"(job_id={active_job.id}, status={active_job.status})"
+            ),
+        )
+
     # Validate content type (Fix 3)
     if file.content_type not in ALLOWED_AUDIO_TYPES:
         raise HTTPException(

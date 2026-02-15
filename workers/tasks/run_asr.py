@@ -42,14 +42,14 @@ def task_run_asr(self, _prev_result: dict | None, job_id: str, audio_record_id: 
                 raise ValueError(f"AudioRecord {audio_record_id} not found")
             audio_data = sync_download_uri(audio_record.file_uri)
 
-        logger.info("Running ASR on %d bytes for job=%s", len(audio_data), job_id)
+        encounter_id = str(job.encounter_id)
+        logger.info("[job=%s enc=%s] Running ASR on %d bytes", job_id, encounter_id, len(audio_data))
 
         # Call ASR provider (async → sync bridge via run_async)
         asr_provider = get_asr_provider()
         result = run_async(asr_provider.transcribe(audio_data))
 
         # Save transcript to MinIO
-        encounter_id = str(job.encounter_id)
         transcript_data = {
             "text": result.text,
             "segments": result.segments,
@@ -77,7 +77,7 @@ def task_run_asr(self, _prev_result: dict | None, job_id: str, audio_record_id: 
         # NOTE: Status remains 'asr_running' after this task completes.
         # Next task (extract_clinical_json) will set 'llm_extracting' at its start.
         # This is by design — each task owns its own status transition.
-        logger.info("ASR complete: job=%s transcript_uri=%s", job_id, transcript_uri)
+        logger.info("[job=%s enc=%s] ASR complete, %d chars", job_id, encounter_id, len(result.text))
         return {"job_id": job_id, "transcript_uri": transcript_uri}
 
     except Exception as exc:

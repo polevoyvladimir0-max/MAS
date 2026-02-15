@@ -69,7 +69,8 @@ def task_extract_clinical_json(self, _prev_result: dict | None, job_id: str, not
                 raise ValueError(f"No transcript available for note {note_id}")
             transcript_text = note.transcript_text
 
-        logger.info("Extracting clinical JSON for job=%s (%d chars)", job_id, len(transcript_text))
+        encounter_id = str(job.encounter_id)
+        logger.info("[job=%s enc=%s] Extracting clinical JSON, %d chars", job_id, encounter_id, len(transcript_text))
 
         # Load schema and prompt
         schema = _load_schema()
@@ -86,7 +87,6 @@ def task_extract_clinical_json(self, _prev_result: dict | None, job_id: str, not
         validated = DraftJsonSchema.model_validate(result.parsed_json)
 
         # Save extract to MinIO
-        encounter_id = str(job.encounter_id)
         extract_key = f"extracts/{encounter_id}/{uuid4()}.json"
         extract_uri = sync_upload(
             json.dumps(result.parsed_json, ensure_ascii=False).encode("utf-8"),
@@ -106,7 +106,7 @@ def task_extract_clinical_json(self, _prev_result: dict | None, job_id: str, not
         # NOTE: Status remains 'llm_extracting' after this task completes.
         # Next task (validate_rules) will set 'validating' at its start.
         # This is by design — each task owns its own status transition.
-        logger.info("LLM extraction complete: job=%s extract_uri=%s", job_id, extract_uri)
+        logger.info("[job=%s enc=%s] LLM extraction complete, extract_uri=%s", job_id, encounter_id, extract_uri)
         return {"job_id": job_id, "extract_uri": extract_uri}
 
     except Exception as exc:

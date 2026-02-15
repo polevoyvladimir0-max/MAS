@@ -13,7 +13,11 @@ logger = logging.getLogger(__name__)
 
 
 def trigger_pipeline(job_id: str, audio_record_id: str, note_id: str) -> None:
-    """Build and send the 4-task Celery chain."""
+    """Build and send the 4-task Celery chain.
+
+    Idempotency is enforced by the caller (backend API), not here.
+    This function assumes the job is in valid state for execution.
+    """
     # TODO: add link_error callback to catch final task failures
     # and mark PipelineJob as 'error' if the chain breaks unexpectedly.
     # Example: workflow = chain(...).on_error(on_pipeline_error.s(job_id))

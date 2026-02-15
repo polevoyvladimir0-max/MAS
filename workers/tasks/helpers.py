@@ -54,7 +54,7 @@ def get_sync_s3_client():
     if _sync_s3_client is None:
         endpoint_url = os.environ.get("MINIO_ENDPOINT", "http://localhost:9000")
         access_key = os.environ.get("MINIO_ACCESS_KEY", "minioadmin")
-        secret_key = os.environ.get("MINIO_SECRET_KEY", "minioadmin")
+        secret_key = os.environ.get("MINIO_SECRET_KEY", "minioadmin123")
         _sync_s3_client = boto3.client(
             "s3",
             endpoint_url=endpoint_url,
@@ -103,6 +103,8 @@ def sync_download_uri(uri: str) -> bytes:
 
 # ── Async→Sync Bridge ────────────────────────────────────────────────────────
 
+ASYNC_TASK_TIMEOUT_SEC = 300  # 5 min — max wall time for async provider call
+
 
 def run_async(coro):
     """Safe async→sync bridge for Celery tasks.
@@ -119,7 +121,11 @@ def run_async(coro):
     # Loop already running — run in thread to avoid conflict
     with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
         future = pool.submit(asyncio.run, coro)
-        return future.result(timeout=300)  # 5 min timeout
+        try:
+            return future.result(timeout=ASYNC_TASK_TIMEOUT_SEC)
+        except concurrent.futures.TimeoutError:
+            logger.error("run_async timed out after %d seconds", ASYNC_TASK_TIMEOUT_SEC)
+            raise TimeoutError(f"Async task timed out after {ASYNC_TASK_TIMEOUT_SEC}s")
 
 
 # ── Job Status Updates ────────────────────────────────────────────────────────
