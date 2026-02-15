@@ -5,7 +5,7 @@ Provider factory test always runs (verifies env-based selection).
 """
 
 import os
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 
@@ -45,31 +45,32 @@ class TestWhisperProviderFactory:
             assert isinstance(provider, WhisperASRProvider)
 
 
-@pytest.mark.skipif(not HAS_WHISPER, reason="faster-whisper not installed")
-class TestWhisperASRProvider:
-    """Integration tests — require faster-whisper + model downloaded."""
+class TestWhisperDeviceDetection:
+    """Test device/compute auto-detection — reads env at call time now."""
 
-    def test_device_detection_cpu(self):
-        """Without GPU, device defaults to cpu."""
+    def test_explicit_cpu(self):
+        """Explicit WHISPER_DEVICE=cpu returns cpu."""
         from workers.providers.whisper_asr import _detect_device_and_compute
-        with patch.dict(os.environ, {"WHISPER_DEVICE": "auto"}):
-            # Mock torch.cuda.is_available to return False
-            with patch("workers.providers.whisper_asr.WHISPER_DEVICE", "auto"):
-                device, compute = _detect_device_and_compute()
-                # On CI without GPU, should be cpu/int8
-                assert device in ("cpu", "cuda")
-                if device == "cpu":
-                    assert compute == "int8"
-
-    def test_explicit_device_override(self):
-        """Explicit device env var overrides auto-detection."""
-        from workers.providers import whisper_asr
-        original_device = whisper_asr.WHISPER_DEVICE
-        try:
-            whisper_asr.WHISPER_DEVICE = "cpu"
-            whisper_asr.WHISPER_COMPUTE_TYPE = "float32"
-            device, compute = whisper_asr._detect_device_and_compute()
+        with patch.dict(os.environ, {"WHISPER_DEVICE": "cpu", "WHISPER_COMPUTE_TYPE": "float32"}):
+            device, compute = _detect_device_and_compute()
             assert device == "cpu"
             assert compute == "float32"
-        finally:
-            whisper_asr.WHISPER_DEVICE = original_device
+
+    def test_auto_device(self):
+        """WHISPER_DEVICE=auto detects cpu or cuda."""
+        from workers.providers.whisper_asr import _detect_device_and_compute
+        with patch.dict(os.environ, {"WHISPER_DEVICE": "auto", "WHISPER_COMPUTE_TYPE": "auto"}):
+            device, compute = _detect_device_and_compute()
+            assert device in ("cpu", "cuda")
+            if device == "cpu":
+                assert compute == "int8"
+            else:
+                assert compute == "float16"
+
+    def test_auto_compute_with_explicit_device(self):
+        """WHISPER_COMPUTE_TYPE=auto derives from device."""
+        from workers.providers.whisper_asr import _detect_device_and_compute
+        with patch.dict(os.environ, {"WHISPER_DEVICE": "cpu", "WHISPER_COMPUTE_TYPE": "auto"}):
+            device, compute = _detect_device_and_compute()
+            assert device == "cpu"
+            assert compute == "int8"

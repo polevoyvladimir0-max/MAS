@@ -90,6 +90,37 @@ TARGET="${1:-all}"
 
 info "Models directory: ${MODELS_DIR}"
 
+# ── Download VAD ───────────────────────────────────────────────────────────
+
+download_vad() {
+    info "Downloading Silero VAD model for offline use..."
+    mkdir -p "${MODELS_DIR}/vad"
+
+    python3 -c "
+import torch
+torch.hub.load('snakers4/silero-vad', 'silero_vad', force_reload=True, trust_repo=True)
+print('Silero VAD cached in torch hub cache')
+# Also copy to local dir for VAD_MODEL_DIR
+import shutil, os
+hub_dir = os.path.join(torch.hub.get_dir(), 'snakers4_silero-vad_master')
+if os.path.isdir(hub_dir):
+    for f in os.listdir(hub_dir):
+        src = os.path.join(hub_dir, f)
+        dst = os.path.join('${MODELS_DIR}/vad', f)
+        if os.path.isfile(src):
+            shutil.copy2(src, dst)
+    print('Silero VAD copied to ${MODELS_DIR}/vad')
+"
+
+    if [ -d "${MODELS_DIR}/vad" ]; then
+        info "VAD model downloaded"
+    else
+        warn "VAD model download may have failed — check manually"
+    fi
+}
+
+# ── Main ───────────────────────────────────────────────────────────────────
+
 case "$TARGET" in
     whisper)
         download_whisper
@@ -97,13 +128,18 @@ case "$TARGET" in
     llm)
         download_llm
         ;;
+    vad)
+        download_vad
+        ;;
     all)
         download_whisper
         echo ""
         download_llm
+        echo ""
+        download_vad
         ;;
     *)
-        fail "Unknown target: $TARGET. Use: whisper, llm, or all"
+        fail "Unknown target: $TARGET. Use: whisper, llm, vad, or all"
         ;;
 esac
 

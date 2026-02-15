@@ -3,6 +3,7 @@
 Loads the Silero VAD model lazily on first call (singleton).
 Accepts raw audio bytes (opus/wav/mp3), decodes via ffmpeg to 16 kHz mono PCM,
 then applies VAD to strip long silence regions.
+Returns WAV container (not raw PCM) so downstream tools (ffmpeg/whisper) can decode it.
 
 Requirements:
   pip install silero-vad torch torchaudio
@@ -11,9 +12,11 @@ Requirements:
 
 import io
 import logging
+import os
 import struct
 import subprocess
 import tempfile
+import wave
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
@@ -25,19 +28,40 @@ _vad_utils = None
 
 
 def _load_vad_model():
-    """Load Silero VAD model lazily (once per process)."""
+    """Load Silero VAD model lazily (once per process).
+
+    Tries local model first (VAD_MODEL_DIR env), falls back to GitHub download.
+    """
     global _vad_model, _vad_utils
     if _vad_model is not None:
         return _vad_model, _vad_utils
 
     import torch
 
-    model, utils = torch.hub.load(
-        repo_or_dir="snakers4/silero-vad",
-        model="silero_vad",
-        force_reload=False,
-        trust_repo=True,
-    )
+    # Try local model first (for offline/air-gapped environments)
+    local_model_dir = os.environ.get("VAD_MODEL_DIR", "/app/models/vad")
+    if os.path.isdir(local_model_dir) and os.path.exists(
+        os.path.join(local_model_dir, "silero_vad.onnx")
+    ):
+        logger.info("Loading Silero VAD from local dir: %s", local_model_dir)
+        model, utils = torch.hub.load(
+            repo_or_dir=local_model_dir,
+            model="silero_vad",
+            source="local",
+            trust_repo=True,
+        )
+    else:
+        logger.info("Downloading Silero VAD from GitHub...")
+        # NOTE: trust_repo=True allows execution of arbitrary code from the repo.
+        # For production, pin a specific commit or use local model (VAD_MODEL_DIR).
+        # See: https://github.com/snakers4/silero-vad/releases
+        model, utils = torch.hub.load(
+            repo_or_dir="snakers4/silero-vad",
+            model="silero_vad",
+            force_reload=False,
+            trust_repo=True,
+        )
+
     _vad_model = model
     _vad_utils = utils
     logger.info("Silero VAD model loaded")
@@ -81,17 +105,40 @@ def _decode_audio_to_pcm16(audio_data: bytes) -> bytes:
         Path(tmp_path).unlink(missing_ok=True)
 
 
-def _pcm16_to_float32(pcm_bytes: bytes) -> list[float]:
-    """Convert int16 PCM bytes to list of float32 samples in [-1.0, 1.0]."""
-    n_samples = len(pcm_bytes) // 2
-    samples = struct.unpack(f"<{n_samples}h", pcm_bytes[: n_samples * 2])
-    return [s / 32768.0 for s in samples]
+def _pcm16_to_float32(pcm_bytes: bytes):
+    """Convert int16 PCM bytes to float32 array. Uses numpy if available."""
+    try:
+        import numpy as np
+        return np.frombuffer(pcm_bytes, dtype=np.int16).astype(np.float32) / 32768.0
+    except ImportError:
+        n_samples = len(pcm_bytes) // 2
+        samples = struct.unpack(f"<{n_samples}h", pcm_bytes[: n_samples * 2])
+        return [s / 32768.0 for s in samples]
 
 
-def _float32_to_pcm16(samples: list[float]) -> bytes:
-    """Convert float32 samples back to int16 PCM bytes."""
+def _float32_to_pcm16(samples) -> bytes:
+    """Convert float32 samples back to int16 PCM bytes. Uses numpy if available."""
+    try:
+        import numpy as np
+        if isinstance(samples, np.ndarray):
+            int_samples = np.clip(samples * 32768, -32768, 32767).astype(np.int16)
+            return int_samples.tobytes()
+    except ImportError:
+        pass
+    # Fallback: list of floats
     int_samples = [max(-32768, min(32767, int(s * 32768))) for s in samples]
     return struct.pack(f"<{len(int_samples)}h", *int_samples)
+
+
+def _pcm16_to_wav(pcm_bytes: bytes, sample_rate: int = SAMPLE_RATE) -> bytes:
+    """Wrap raw PCM16 bytes in WAV container."""
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)  # 16-bit
+        wf.setframerate(sample_rate)
+        wf.writeframes(pcm_bytes)
+    return buf.getvalue()
 
 
 # ── Public API ──────────────────────────────────────────────────────────────
@@ -116,8 +163,8 @@ def strip_silence(
         speech_pad: Padding around speech segments (seconds).
 
     Returns:
-        PCM16 audio bytes with silence removed, 16 kHz mono.
-        If VAD fails or finds no speech, returns the decoded PCM unchanged.
+        WAV bytes (16 kHz mono PCM16 in WAV container) with silence removed.
+        If VAD fails or finds no speech, returns the decoded audio as WAV unchanged.
     """
     import torch
 
@@ -129,7 +176,7 @@ def strip_silence(
 
     if total_samples < SAMPLE_RATE:  # < 1 sec — skip VAD
         logger.info("Audio too short for VAD (%.1f sec), passing through", duration_sec)
-        return pcm_bytes
+        return _pcm16_to_wav(pcm_bytes)
 
     # 2. Convert to float tensor
     float_samples = _pcm16_to_float32(pcm_bytes)
@@ -150,14 +197,14 @@ def strip_silence(
         )
     except Exception as e:
         logger.warning("VAD failed, passing through unchanged: %s", e)
-        return pcm_bytes
+        return _pcm16_to_wav(pcm_bytes)
 
     if not speech_timestamps:
         logger.warning("VAD found no speech, passing through unchanged")
-        return pcm_bytes
+        return _pcm16_to_wav(pcm_bytes)
 
     # 4. Collect speech chunks
-    speech_chunks: list[float] = []
+    speech_chunks = []
     for ts in speech_timestamps:
         start = max(0, ts["start"])
         end = min(total_samples, ts["end"])
@@ -170,5 +217,6 @@ def strip_silence(
         len(speech_timestamps), speech_duration, stripped,
     )
 
-    # 5. Convert back to PCM16
-    return _float32_to_pcm16(speech_chunks)
+    # 5. Convert back to PCM16 and wrap in WAV container
+    pcm_result = _float32_to_pcm16(speech_chunks)
+    return _pcm16_to_wav(pcm_result)

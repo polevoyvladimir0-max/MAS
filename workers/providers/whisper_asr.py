@@ -19,24 +19,18 @@ from workers.providers.base import ASRProvider, ASRResult
 
 logger = logging.getLogger(__name__)
 
-# ── Configuration via env vars ──────────────────────────────────────────────
-
-WHISPER_MODEL_SIZE = os.environ.get("WHISPER_MODEL_SIZE", "medium")
-WHISPER_DEVICE = os.environ.get("WHISPER_DEVICE", "auto")  # auto | cpu | cuda
-WHISPER_COMPUTE_TYPE = os.environ.get("WHISPER_COMPUTE_TYPE", "auto")  # auto | float16 | int8 | float32
-WHISPER_BEAM_SIZE = int(os.environ.get("WHISPER_BEAM_SIZE", "5"))
-WHISPER_LANGUAGE = os.environ.get("WHISPER_LANGUAGE", "ru")
-WHISPER_MODELS_DIR = os.environ.get("WHISPER_MODELS_DIR", "/app/models/whisper")
-
 # ── Singleton model holder ──────────────────────────────────────────────────
 
 _whisper_model = None
 
 
 def _detect_device_and_compute() -> tuple[str, str]:
-    """Auto-detect GPU availability, return (device, compute_type)."""
-    device = WHISPER_DEVICE
-    compute_type = WHISPER_COMPUTE_TYPE
+    """Auto-detect GPU availability, return (device, compute_type).
+
+    Reads WHISPER_DEVICE / WHISPER_COMPUTE_TYPE env at call time (not import time).
+    """
+    device = os.environ.get("WHISPER_DEVICE", "auto")
+    compute_type = os.environ.get("WHISPER_COMPUTE_TYPE", "auto")
 
     if device == "auto":
         try:
@@ -52,23 +46,29 @@ def _detect_device_and_compute() -> tuple[str, str]:
 
 
 def _load_model():
-    """Load faster-whisper model lazily (once per process)."""
+    """Load faster-whisper model lazily (once per process).
+
+    All env vars read here (not at module level) so tests can monkeypatch them.
+    """
     global _whisper_model
     if _whisper_model is not None:
         return _whisper_model
 
     from faster_whisper import WhisperModel
 
+    model_size = os.environ.get("WHISPER_MODEL_SIZE", "medium")
+    models_dir = os.environ.get("WHISPER_MODELS_DIR", "/app/models/whisper")
+
     device, compute_type = _detect_device_and_compute()
 
     logger.info(
         "Loading faster-whisper model: size=%s, device=%s, compute_type=%s, models_dir=%s",
-        WHISPER_MODEL_SIZE, device, compute_type, WHISPER_MODELS_DIR,
+        model_size, device, compute_type, models_dir,
     )
 
-    model_path = WHISPER_MODEL_SIZE
+    model_path = model_size
     # If local model directory exists, use it
-    local_dir = Path(WHISPER_MODELS_DIR) / WHISPER_MODEL_SIZE
+    local_dir = Path(models_dir) / model_size
     if local_dir.exists():
         model_path = str(local_dir)
         logger.info("Using local model: %s", model_path)
@@ -108,8 +108,12 @@ def _decode_to_wav(audio_data: bytes) -> str:
         result = subprocess.run(cmd, capture_output=True, timeout=60)
         if result.returncode != 0:
             stderr = result.stderr.decode("utf-8", errors="replace")[-500:]
+            Path(output_path).unlink(missing_ok=True)  # cleanup partial output
             raise RuntimeError(f"ffmpeg failed (rc={result.returncode}): {stderr}")
         return output_path
+    except subprocess.TimeoutExpired:
+        Path(output_path).unlink(missing_ok=True)
+        raise
     finally:
         Path(input_path).unlink(missing_ok=True)
 
@@ -127,17 +131,22 @@ class WhisperASRProvider(ASRProvider):
         """
         model = _load_model()
 
+        # Read config from env at call time
+        beam_size = int(os.environ.get("WHISPER_BEAM_SIZE", "5"))
+        default_language = os.environ.get("WHISPER_LANGUAGE", "ru")
+        vad_filter_enabled = os.environ.get("WHISPER_VAD_FILTER", "true").lower() in ("true", "1", "yes")
+
         # Decode to WAV
         wav_path = _decode_to_wav(audio_data)
         try:
-            lang = language or WHISPER_LANGUAGE
+            lang = language or default_language
 
             start = time.monotonic()
             segments_iter, info = model.transcribe(
                 wav_path,
                 language=lang,
-                beam_size=WHISPER_BEAM_SIZE,
-                vad_filter=True,  # built-in Silero VAD filter
+                beam_size=beam_size,
+                vad_filter=vad_filter_enabled,  # Built-in Silero VAD inside whisper
                 vad_parameters=dict(
                     min_silence_duration_ms=500,
                     speech_pad_ms=100,

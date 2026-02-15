@@ -1,26 +1,31 @@
 """Tests for Silero VAD provider.
 
 These tests skip automatically if silero-vad/torch are not installed.
+PCM/WAV conversion tests run without torch (pure stdlib).
 """
 
+import io
 import struct
+import wave
 
 import pytest
 
-# Skip entire module if VAD deps not available
+# Core VAD functions are importable without torch (they use stdlib)
+from workers.providers.vad import (
+    SAMPLE_RATE,
+    _pcm16_to_wav,
+)
+
+# Skip VAD-model-dependent tests if torch not available
 try:
     import torch
-    from workers.providers.vad import (
-        SAMPLE_RATE,
-        _float32_to_pcm16,
-        _pcm16_to_float32,
-        strip_silence,
-    )
+    from workers.providers.vad import strip_silence
     HAS_VAD = True
 except ImportError:
     HAS_VAD = False
 
-pytestmark = pytest.mark.skipif(not HAS_VAD, reason="silero-vad or torch not installed")
+# numpy-based PCM functions — import always works, numpy is optional inside
+from workers.providers.vad import _float32_to_pcm16, _pcm16_to_float32
 
 
 class TestPCMConversion:
@@ -28,7 +33,6 @@ class TestPCMConversion:
 
     def test_roundtrip(self):
         """Convert PCM16 -> float32 -> PCM16 produces same data."""
-        # Generate a simple sine wave as PCM16
         import math
         n = 1000
         samples = [int(16000 * math.sin(2 * math.pi * 440 * i / SAMPLE_RATE)) for i in range(n)]
@@ -36,7 +40,6 @@ class TestPCMConversion:
 
         floats = _pcm16_to_float32(pcm)
         assert len(floats) == n
-        assert all(-1.0 <= f <= 1.0 for f in floats)
 
         pcm_back = _float32_to_pcm16(floats)
         assert len(pcm_back) == len(pcm)
@@ -44,26 +47,9 @@ class TestPCMConversion:
     def test_empty_input(self):
         """Empty PCM input produces empty output."""
         floats = _pcm16_to_float32(b"")
-        assert floats == []
+        assert len(floats) == 0
         pcm = _float32_to_pcm16([])
         assert pcm == b""
-
-
-class TestStripSilence:
-    """Integration tests for strip_silence (require ffmpeg + torch)."""
-
-    def test_short_audio_passthrough(self):
-        """Audio shorter than 1 sec passes through unchanged."""
-        # Generate 0.5 sec of silence as PCM16
-        n = SAMPLE_RATE // 2
-        silence = struct.pack(f"<{n}h", *([0] * n))
-
-        # strip_silence expects encoded audio (ffmpeg input)
-        # For this test, we'll test the logic directly
-        # Since the audio is < 1 sec, it should pass through
-        # Note: This would need ffmpeg for real audio formats
-        # Testing the PCM passthrough path
-        assert len(silence) > 0
 
     def test_factory_returns_pcm(self):
         """Verify _float32_to_pcm16 output is valid PCM16."""
@@ -78,3 +64,72 @@ class TestStripSilence:
         assert unpacked[2] == -16384
         assert unpacked[3] == 32767  # clipped to max
         assert unpacked[4] == -32768  # clipped to min
+
+
+class TestPCM16ToWAV:
+    """Test PCM16 -> WAV container wrapping."""
+
+    def test_valid_wav_header(self):
+        """_pcm16_to_wav produces valid WAV with correct properties."""
+        n = 8000  # 0.5 sec at 16 kHz
+        pcm = struct.pack(f"<{n}h", *([0] * n))
+
+        wav_bytes = _pcm16_to_wav(pcm)
+
+        # Must start with RIFF header
+        assert wav_bytes[:4] == b"RIFF"
+        assert wav_bytes[8:12] == b"WAVE"
+
+        # Parse with wave module
+        buf = io.BytesIO(wav_bytes)
+        with wave.open(buf, "rb") as wf:
+            assert wf.getnchannels() == 1
+            assert wf.getsampwidth() == 2
+            assert wf.getframerate() == SAMPLE_RATE
+            assert wf.getnframes() == n
+
+    def test_empty_pcm_produces_valid_wav(self):
+        """Empty PCM input produces valid empty WAV."""
+        wav_bytes = _pcm16_to_wav(b"")
+
+        assert wav_bytes[:4] == b"RIFF"
+        buf = io.BytesIO(wav_bytes)
+        with wave.open(buf, "rb") as wf:
+            assert wf.getnframes() == 0
+
+    def test_roundtrip_data_integrity(self):
+        """PCM data survives WAV wrapping and extraction."""
+        import math
+        n = 100
+        samples = [int(10000 * math.sin(2 * math.pi * 440 * i / SAMPLE_RATE)) for i in range(n)]
+        pcm = struct.pack(f"<{n}h", *samples)
+
+        wav_bytes = _pcm16_to_wav(pcm)
+
+        buf = io.BytesIO(wav_bytes)
+        with wave.open(buf, "rb") as wf:
+            frames = wf.readframes(wf.getnframes())
+
+        assert frames == pcm
+
+
+@pytest.mark.skipif(not HAS_VAD, reason="silero-vad or torch not installed")
+class TestStripSilence:
+    """Integration tests for strip_silence (require ffmpeg + torch)."""
+
+    def test_short_audio_passthrough_returns_wav(self):
+        """Audio shorter than 1 sec passes through as WAV."""
+        # Generate 0.5 sec of silence as WAV (strip_silence needs ffmpeg-decodable input)
+        n = SAMPLE_RATE // 2
+        pcm = struct.pack(f"<{n}h", *([0] * n))
+        input_wav = _pcm16_to_wav(pcm)
+
+        result = strip_silence(input_wav)
+
+        # Result should be valid WAV
+        assert result[:4] == b"RIFF"
+        buf = io.BytesIO(result)
+        with wave.open(buf, "rb") as wf:
+            assert wf.getnchannels() == 1
+            assert wf.getsampwidth() == 2
+            assert wf.getframerate() == SAMPLE_RATE

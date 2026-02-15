@@ -6,7 +6,7 @@ Provider factory test always runs (verifies env-based selection).
 
 import json
 import os
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 
@@ -84,6 +84,22 @@ class TestJsonFallbackExtraction:
             _extract_json_fallback("no json here at all")
 
 
+class TestGPULayerDetection:
+    """Test GPU layer auto-detection (no model needed)."""
+
+    def test_explicit_layers(self):
+        """Explicit non-auto value returned as-is."""
+        from workers.providers.llama_llm import _detect_gpu_layers
+        assert _detect_gpu_layers(0) == 0
+        assert _detect_gpu_layers(10) == 10
+
+    def test_auto_detection(self):
+        """Auto (-1) returns 0 (CPU) or 999 (GPU)."""
+        from workers.providers.llama_llm import _detect_gpu_layers
+        layers = _detect_gpu_layers(-1)
+        assert layers in (0, 999)
+
+
 @pytest.mark.skipif(not HAS_LLAMA, reason="llama-cpp-python not installed")
 class TestLlamaCppProvider:
     """Tests requiring llama-cpp-python installed (model not required)."""
@@ -95,24 +111,9 @@ class TestLlamaCppProvider:
 
         # Reset singleton
         mod._llm_model = None
-        original_path = mod.LLM_MODEL_PATH
         try:
-            mod.LLM_MODEL_PATH = "/nonexistent/model.gguf"
-            with pytest.raises(FileNotFoundError, match="model not found"):
-                _load_model()
+            with patch.dict(os.environ, {"LLM_MODEL_PATH": "/nonexistent/model.gguf"}):
+                with pytest.raises(FileNotFoundError, match="model not found"):
+                    _load_model()
         finally:
-            mod.LLM_MODEL_PATH = original_path
             mod._llm_model = None
-
-    def test_gpu_layers_auto_no_gpu(self):
-        """Without GPU, auto returns 0 layers."""
-        from workers.providers.llama_llm import _detect_gpu_layers
-        import workers.providers.llama_llm as mod
-        original = mod.LLM_N_GPU_LAYERS
-        try:
-            mod.LLM_N_GPU_LAYERS = -1
-            layers = _detect_gpu_layers()
-            # On CI without GPU, should be 0
-            assert isinstance(layers, int)
-        finally:
-            mod.LLM_N_GPU_LAYERS = original

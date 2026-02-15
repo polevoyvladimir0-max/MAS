@@ -44,8 +44,6 @@ class TestGigaChatTokenAuth:
         mod._token_expires_at = 0.0
 
         with patch.dict(os.environ, {"GIGACHAT_CLIENT_ID": "", "GIGACHAT_CLIENT_SECRET": ""}):
-            mod.GIGACHAT_CLIENT_ID = ""
-            mod.GIGACHAT_CLIENT_SECRET = ""
             with pytest.raises(ValueError, match="GIGACHAT_CLIENT_ID"):
                 _get_access_token()
 

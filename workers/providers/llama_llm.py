@@ -17,27 +17,16 @@ from workers.providers.base import LLMExtractionResult, LLMProvider
 
 logger = logging.getLogger(__name__)
 
-# ── Configuration via env vars ──────────────────────────────────────────────
-
-LLM_MODEL_PATH = os.environ.get(
-    "LLM_MODEL_PATH",
-    "/app/models/llm/qwen2.5-7b-instruct-q4_k_m.gguf",
-)
-LLM_N_GPU_LAYERS = int(os.environ.get("LLM_N_GPU_LAYERS", "-1"))  # -1 = auto
-LLM_N_CTX = int(os.environ.get("LLM_N_CTX", "4096"))
-LLM_MAX_TOKENS = int(os.environ.get("LLM_MAX_TOKENS", "2048"))
-LLM_TEMPERATURE = float(os.environ.get("LLM_TEMPERATURE", "0.1"))
-LLM_SEED = int(os.environ.get("LLM_SEED", "42"))
-
 # ── Singleton model holder ──────────────────────────────────────────────────
 
 _llm_model = None
+_llm_model_path = ""  # Track which path was loaded (for model_name in results)
 
 
-def _detect_gpu_layers() -> int:
+def _detect_gpu_layers(n_gpu_layers_env: int) -> int:
     """Auto-detect how many layers to offload to GPU."""
-    if LLM_N_GPU_LAYERS != -1:
-        return LLM_N_GPU_LAYERS
+    if n_gpu_layers_env != -1:
+        return n_gpu_layers_env
 
     try:
         import torch
@@ -51,34 +40,45 @@ def _detect_gpu_layers() -> int:
 
 
 def _load_model():
-    """Load llama-cpp-python model lazily (once per process)."""
-    global _llm_model
+    """Load llama-cpp-python model lazily (once per process).
+
+    All env vars read here (not at module level) so tests can monkeypatch them.
+    """
+    global _llm_model, _llm_model_path
     if _llm_model is not None:
         return _llm_model
 
     from llama_cpp import Llama
 
-    n_gpu_layers = _detect_gpu_layers()
+    model_path = os.environ.get("LLM_MODEL_PATH", "/app/models/llm/qwen2.5-7b-instruct-q4_k_m.gguf")
+    n_gpu_layers_env = int(os.environ.get("LLM_N_GPU_LAYERS", "-1"))
+    n_ctx = int(os.environ.get("LLM_N_CTX", "4096"))
+    seed = int(os.environ.get("LLM_SEED", "42"))
+    n_threads = int(os.environ.get("LLM_N_THREADS", "4"))
 
-    if not os.path.exists(LLM_MODEL_PATH):
+    n_gpu_layers = _detect_gpu_layers(n_gpu_layers_env)
+
+    if not os.path.exists(model_path):
         raise FileNotFoundError(
-            f"LLM model not found at {LLM_MODEL_PATH}. "
+            f"LLM model not found at {model_path}. "
             f"Download it with: scripts/download_models.sh"
         )
 
     logger.info(
-        "Loading llama-cpp model: path=%s, n_gpu_layers=%d, n_ctx=%d",
-        LLM_MODEL_PATH, n_gpu_layers, LLM_N_CTX,
+        "Loading llama-cpp model: path=%s, n_gpu_layers=%d, n_ctx=%d, n_threads=%d",
+        model_path, n_gpu_layers, n_ctx, n_threads,
     )
 
     start = time.monotonic()
     _llm_model = Llama(
-        model_path=LLM_MODEL_PATH,
+        model_path=model_path,
         n_gpu_layers=n_gpu_layers,
-        n_ctx=LLM_N_CTX,
-        seed=LLM_SEED,
+        n_ctx=n_ctx,
+        n_threads=n_threads,
+        seed=seed,
         verbose=False,
     )
+    _llm_model_path = model_path
     elapsed = time.monotonic() - start
     logger.info("llama-cpp model loaded in %.1f sec", elapsed)
 
@@ -103,6 +103,10 @@ class LlamaCppLLMProvider(LLMProvider):
         """
         model = _load_model()
 
+        # Read inference params from env at call time
+        max_tokens = int(os.environ.get("LLM_MAX_TOKENS", "2048"))
+        temperature = float(os.environ.get("LLM_TEMPERATURE", "0.1"))
+
         # Build prompt with schema context
         schema_str = json.dumps(schema, ensure_ascii=False, indent=2)
         user_prompt = (
@@ -118,8 +122,8 @@ class LlamaCppLLMProvider(LLMProvider):
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},
             ],
-            max_tokens=LLM_MAX_TOKENS,
-            temperature=LLM_TEMPERATURE,
+            max_tokens=max_tokens,
+            temperature=temperature,
             response_format={"type": "json_object"},
         )
 
@@ -146,7 +150,7 @@ class LlamaCppLLMProvider(LLMProvider):
         return LLMExtractionResult(
             raw_output=raw_output,
             parsed_json=parsed,
-            model_name=f"llama-cpp:{os.path.basename(LLM_MODEL_PATH)}",
+            model_name=f"llama-cpp:{os.path.basename(_llm_model_path)}",
             prompt_tokens=prompt_tokens,
             completion_tokens=completion_tokens,
         )

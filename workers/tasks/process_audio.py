@@ -15,13 +15,16 @@ from workers.tasks.helpers import (
 
 logger = logging.getLogger(__name__)
 
-# VAD is optional — controlled by env var
-VAD_ENABLED = os.environ.get("VAD_ENABLED", "false").lower() in ("true", "1", "yes")
-
 
 @celery_app.task(bind=True, name="tasks.process_audio", max_retries=2, default_retry_delay=10)
 def task_process_audio(self, job_id: str, audio_record_id: str) -> dict:
     """Download audio from MinIO -> Run VAD -> Strip silence -> Re-upload."""
+    # NOTE: External VAD is disabled by default.
+    # faster-whisper has built-in vad_filter=True which handles silence removal.
+    # Enable external VAD (VAD_ENABLED=true) only for very long recordings (>30 min)
+    # or when you need the processed audio artifact for debugging.
+    vad_enabled = os.environ.get("VAD_ENABLED", "false").lower() in ("true", "1", "yes")
+
     session = get_sync_session()
     try:
         update_job_status(session, job_id, "vad_processing", step="vad")
@@ -43,7 +46,7 @@ def task_process_audio(self, job_id: str, audio_record_id: str) -> dict:
         )
 
         # VAD: strip silence (if enabled)
-        if VAD_ENABLED:
+        if vad_enabled:
             try:
                 from workers.providers.vad import strip_silence
                 original_size = len(audio_data)
@@ -62,9 +65,9 @@ def task_process_audio(self, job_id: str, audio_record_id: str) -> dict:
         else:
             vad_audio_data = audio_data
 
-        # Re-upload processed audio
-        vad_key = f"audio/vad/{encounter_id}/{uuid4()}.opus"
-        vad_uri = sync_upload(vad_audio_data, vad_key, content_type="audio/opus")
+        # Re-upload processed audio (WAV when VAD processed, original format otherwise)
+        vad_key = f"audio/vad/{encounter_id}/{uuid4()}.wav"
+        vad_uri = sync_upload(vad_audio_data, vad_key, content_type="audio/wav")
 
         update_job_status(session, job_id, "vad_processing", step="vad", vad_audio_uri=vad_uri)
 

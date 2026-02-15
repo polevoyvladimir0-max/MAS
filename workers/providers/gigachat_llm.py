@@ -13,7 +13,6 @@ import logging
 import os
 import time
 import uuid
-from datetime import datetime, timezone
 
 import httpx
 
@@ -21,31 +20,30 @@ from workers.providers.base import LLMExtractionResult, LLMProvider
 
 logger = logging.getLogger(__name__)
 
-# ── Configuration via env vars ──────────────────────────────────────────────
-
-GIGACHAT_CLIENT_ID = os.environ.get("GIGACHAT_CLIENT_ID", "")
-GIGACHAT_CLIENT_SECRET = os.environ.get("GIGACHAT_CLIENT_SECRET", "")
-GIGACHAT_AUTH_URL = os.environ.get(
-    "GIGACHAT_AUTH_URL",
-    "https://ngw.devices.sberbank.ru:9443/api/v2/oauth",
-)
-GIGACHAT_API_URL = os.environ.get(
-    "GIGACHAT_API_URL",
-    "https://gigachat.devices.sberbank.ru/api/v1/chat/completions",
-)
-GIGACHAT_MODEL = os.environ.get("GIGACHAT_MODEL", "GigaChat")
-GIGACHAT_MAX_TOKENS = int(os.environ.get("GIGACHAT_MAX_TOKENS", "2048"))
-GIGACHAT_TEMPERATURE = float(os.environ.get("GIGACHAT_TEMPERATURE", "0.1"))
-GIGACHAT_SCOPE = os.environ.get("GIGACHAT_SCOPE", "GIGACHAT_API_PERS")
-
 # ── OAuth token cache ───────────────────────────────────────────────────────
 
 _cached_token: str | None = None
 _token_expires_at: float = 0.0
 
 
+def _get_ssl_verify():
+    """Get SSL verification setting from env.
+
+    TODO: In production, use a proper CA certificate:
+      GIGACHAT_CA_CERT=/path/to/russian_trusted_root_ca.pem
+    """
+    ca_cert = os.environ.get("GIGACHAT_CA_CERT", "")
+    if ca_cert and os.path.exists(ca_cert):
+        return ca_cert
+    verify_ssl = os.environ.get("GIGACHAT_VERIFY_SSL", "false").lower() in ("true", "1", "yes")
+    return verify_ssl
+
+
 def _get_access_token() -> str:
-    """Get or refresh GigaChat OAuth access token."""
+    """Get or refresh GigaChat OAuth access token.
+
+    All env vars read at call time (not import time).
+    """
     global _cached_token, _token_expires_at
 
     now = time.time()
@@ -53,7 +51,15 @@ def _get_access_token() -> str:
     if _cached_token and now < _token_expires_at - 60:
         return _cached_token
 
-    if not GIGACHAT_CLIENT_ID or not GIGACHAT_CLIENT_SECRET:
+    client_id = os.environ.get("GIGACHAT_CLIENT_ID", "")
+    client_secret = os.environ.get("GIGACHAT_CLIENT_SECRET", "")
+    auth_url = os.environ.get(
+        "GIGACHAT_AUTH_URL",
+        "https://ngw.devices.sberbank.ru:9443/api/v2/oauth",
+    )
+    scope = os.environ.get("GIGACHAT_SCOPE", "GIGACHAT_API_PERS")
+
+    if not client_id or not client_secret:
         raise ValueError(
             "GIGACHAT_CLIENT_ID and GIGACHAT_CLIENT_SECRET must be set. "
             "Get credentials at https://developers.sber.ru/"
@@ -63,18 +69,20 @@ def _get_access_token() -> str:
 
     # Build basic auth from client credentials
     import base64
-    credentials = f"{GIGACHAT_CLIENT_ID}:{GIGACHAT_CLIENT_SECRET}"
+    credentials = f"{client_id}:{client_secret}"
     basic_auth = base64.b64encode(credentials.encode()).decode()
 
+    verify = _get_ssl_verify()
+
     response = httpx.post(
-        GIGACHAT_AUTH_URL,
+        auth_url,
         headers={
             "Authorization": f"Basic {basic_auth}",
             "RqUID": str(uuid.uuid4()),
             "Content-Type": "application/x-www-form-urlencoded",
         },
-        data={"scope": GIGACHAT_SCOPE},
-        verify=False,  # GigaChat uses self-signed certs
+        data={"scope": scope},
+        verify=verify,
         timeout=30,
     )
     response.raise_for_status()
@@ -109,8 +117,21 @@ class GigaChatLLMProvider(LLMProvider):
         schema: dict,
         system_prompt: str,
     ) -> LLMExtractionResult:
-        """Extract structured JSON from dental transcript via GigaChat API."""
+        """Extract structured JSON from dental transcript via GigaChat API.
+
+        All env vars read at call time (not import time).
+        """
         token = _get_access_token()
+
+        # Read config from env at call time
+        api_url = os.environ.get(
+            "GIGACHAT_API_URL",
+            "https://gigachat.devices.sberbank.ru/api/v1/chat/completions",
+        )
+        model_name = os.environ.get("GIGACHAT_MODEL", "GigaChat")
+        max_tokens = int(os.environ.get("GIGACHAT_MAX_TOKENS", "2048"))
+        temperature = float(os.environ.get("GIGACHAT_TEMPERATURE", "0.1"))
+        verify = _get_ssl_verify()
 
         schema_str = json.dumps(schema, ensure_ascii=False, indent=2)
         user_prompt = (
@@ -122,21 +143,21 @@ class GigaChatLLMProvider(LLMProvider):
 
         start = time.monotonic()
 
-        async with httpx.AsyncClient(verify=False, timeout=120) as client:
+        async with httpx.AsyncClient(verify=verify, timeout=120) as client:
             response = await client.post(
-                GIGACHAT_API_URL,
+                api_url,
                 headers={
                     "Authorization": f"Bearer {token}",
                     "Content-Type": "application/json",
                 },
                 json={
-                    "model": GIGACHAT_MODEL,
+                    "model": model_name,
                     "messages": [
                         {"role": "system", "content": system_prompt},
                         {"role": "user", "content": user_prompt},
                     ],
-                    "max_tokens": GIGACHAT_MAX_TOKENS,
-                    "temperature": GIGACHAT_TEMPERATURE,
+                    "max_tokens": max_tokens,
+                    "temperature": temperature,
                 },
             )
             response.raise_for_status()
@@ -151,7 +172,7 @@ class GigaChatLLMProvider(LLMProvider):
 
         logger.info(
             "GigaChat done: model=%s, prompt_tokens=%d, completion_tokens=%d, elapsed=%.1fs",
-            GIGACHAT_MODEL, prompt_tokens, completion_tokens, elapsed,
+            model_name, prompt_tokens, completion_tokens, elapsed,
         )
 
         # Parse JSON output
@@ -164,7 +185,7 @@ class GigaChatLLMProvider(LLMProvider):
         return LLMExtractionResult(
             raw_output=raw_output,
             parsed_json=parsed,
-            model_name=f"gigachat:{GIGACHAT_MODEL}",
+            model_name=f"gigachat:{model_name}",
             prompt_tokens=prompt_tokens,
             completion_tokens=completion_tokens,
         )
