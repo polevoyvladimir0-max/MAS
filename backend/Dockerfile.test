@@ -1,0 +1,25 @@
+FROM python:3.11-slim
+
+WORKDIR /app
+
+# WeasyPrint system deps
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libpango-1.0-0 \
+    libpangocairo-1.0-0 \
+    libgdk-pixbuf2.0-0 \
+    libcairo2 \
+    libffi-dev \
+    libpq-dev \
+    gcc \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy backend + workers (workers tests import backend models)
+COPY backend/ /app/backend/
+COPY workers/ /app/workers/
+
+# Install deps
+RUN pip install --no-cache-dir -e "/app/backend[dev]"
+
+ENV PYTHONPATH=/app/backend:/app
+
+CMD ["pytest", "backend/tests/", "-v", "--tb=short"]

@@ -83,10 +83,36 @@ celery -A celery_app worker --loglevel=info
 | PostgreSQL | `dental` | `dental_secret` |
 | MinIO | `minioadmin` | `minioadmin123` |
 
+## Тестирование
+
+### Быстрый запуск (Windows/macOS/Linux)
+
+```bash
+./scripts/test.sh
+```
+
+Автоматически: проверяет порты → убивает конфликтующие контейнеры → поднимает Postgres/Redis/MinIO → запускает тесты.
+
+> **Примечание:** На Windows 2 PDF-теста будут пропущены (WeasyPrint требует Linux).
+> Для полного прогона используйте Docker:
+
+### Полный прогон с PDF (Linux/Docker)
+
+```bash
+docker build -f backend/Dockerfile.test -t mas-test .
+docker run --rm --network mas_default \
+  -e DATABASE_URL=postgresql+asyncpg://dental:dental_secret@postgres:5432/dental_agent \
+  mas-test
+```
+
+### CI
+
+GitHub Actions запускает все тесты (включая PDF) при push в `main`/`develop` и на каждый PR.
+
 ## Development Phases
 
 - [x] **Phase 1** — Infrastructure & Scaffolding
-- [ ] **Phase 2** — Minimal Clinical Core (CRUD)
-- [ ] **Phase 3** — Capture & Remote Control
-- [ ] **Phase 4** — AI Pipeline
-- [ ] **Phase 5** — Doctor UI & PDF
+- [x] **Phase 2** — Minimal Clinical Core (CRUD)
+- [x] **Phase 3** — Capture & Remote Control
+- [x] **Phase 4** — AI Pipeline
+- [x] **Phase 5** — Doctor UI & PDF
