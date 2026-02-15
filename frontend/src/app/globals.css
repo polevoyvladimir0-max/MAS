@@ -1,0 +1,100 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* Medical theme — clean, professional dental palette */
+    /* Inspired by cchp.ru / dentalckb.ru clinical aesthetics */
+
+    --background: 0 0% 99%;        /* #FCFCFC near-white */
+    --foreground: 215 25% 17%;     /* #232D3B dark navy text */
+
+    --card: 0 0% 100%;
+    --card-foreground: 215 25% 17%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 215 25% 17%;
+
+    /* Primary: clinical teal-blue */
+    --primary: 192 60% 38%;        /* #277585 */
+    --primary-foreground: 0 0% 100%;
+
+    /* Secondary: soft grey-blue */
+    --secondary: 210 20% 95%;      /* #EFF2F5 */
+    --secondary-foreground: 215 25% 27%;
+
+    --muted: 210 15% 93%;
+    --muted-foreground: 215 15% 50%;
+
+    /* Accent: warm clinical green */
+    --accent: 160 45% 45%;         /* #3FA886 */
+    --accent-foreground: 0 0% 100%;
+
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 214 20% 88%;
+    --input: 214 20% 88%;
+    --ring: 192 60% 38%;
+
+    --radius: 0.5rem;
+
+    /* Custom medical tokens */
+    --clinical-warning: 38 92% 50%;    /* amber for validation warnings */
+    --clinical-success: 152 60% 40%;   /* green for approved notes */
+    --clinical-info: 205 75% 55%;      /* blue for informational */
+    --clinical-recording: 0 80% 55%;   /* red pulse for active recording */
+  }
+
+  .dark {
+    --background: 220 20% 10%;
+    --foreground: 210 15% 90%;
+
+    --card: 220 20% 13%;
+    --card-foreground: 210 15% 90%;
+
+    --popover: 220 20% 13%;
+    --popover-foreground: 210 15% 90%;
+
+    --primary: 192 55% 45%;
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 215 20% 20%;
+    --secondary-foreground: 210 15% 80%;
+
+    --muted: 215 15% 18%;
+    --muted-foreground: 215 15% 60%;
+
+    --accent: 160 40% 40%;
+    --accent-foreground: 0 0% 100%;
+
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 215 20% 22%;
+    --input: 215 20% 22%;
+    --ring: 192 55% 45%;
+
+    --clinical-warning: 38 85% 55%;
+    --clinical-success: 152 55% 45%;
+    --clinical-info: 205 70% 60%;
+    --clinical-recording: 0 75% 58%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-feature-settings: "rlig" 1, "calt" 1;
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "EndoTherapySchema",
+  "description": "Structured clinical data extracted from dental transcript",
+  "type": "object",
+  "properties": {
+    "chief_complaint": {
+      "type": ["string", "null"],
+      "description": "Patient's chief complaint"
+    },
+    "teeth": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "fdi_number": {
+            "type": "integer",
+            "description": "FDI tooth number (11-18, 21-28, 31-38, 41-48)"
+          },
+          "surfaces_involved": {
+            "type": ["array", "null"],
+            "items": {
+              "type": "string",
+              "enum": ["O", "M", "D", "V", "L", "I"]
+            },
+            "description": "Tooth surfaces involved"
+          },
+          "diagnosis": {
+            "type": ["string", "null"],
+            "description": "Diagnosis for this tooth"
+          },
+          "endo_details": {
+            "type": ["object", "null"],
+            "properties": {
+              "canals_found": {
+                "type": "integer",
+                "description": "Number of root canals found"
+              },
+              "irrigation_used": {
+                "type": "boolean",
+                "description": "Whether irrigation was performed"
+              }
+            },
+            "description": "Endodontic treatment details"
+          },
+          "materials": {
+            "type": ["array", "null"],
+            "items": {"type": "string"},
+            "description": "Materials used for treatment"
+          }
+        },
+        "required": ["fdi_number"]
+      }
+    }
+  }
+}
