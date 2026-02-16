@@ -31,6 +31,10 @@ dev = [
     "ruff>=0.2.0",
 ]
 
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["workers*", "providers*", "schemas*", "tasks*"]
+
 [build-system]
 requires = ["setuptools>=69.0"]
-build-backend = "setuptools.backends._legacy:_Backend"
+build-backend = "setuptools.build_meta"

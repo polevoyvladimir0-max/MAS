@@ -61,5 +61,5 @@ class NoteResponse(BaseModel):
     status: str
     signed_by: UUID | None = None
     approved_at: datetime | None = None
-    validation_warnings: dict[str, Any] | None = None
+    validation_warnings: list[Any] | None = None
     updated_at: datetime
