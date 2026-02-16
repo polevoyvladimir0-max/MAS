@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useCallback } from "react";
+import { fdiToDisplay } from "@/lib/fdi";
 
 interface EndoDetails {
   canals_found?: number;
@@ -55,7 +56,7 @@ export default function ToothCard({ tooth, index, readOnly, onUpdate }: ToothCar
     <div className="border border-gray-200 rounded-lg p-4 bg-white hover:shadow-sm transition-shadow">
       <div className="flex items-center justify-between mb-2">
         <h4 className="text-lg font-bold text-teal-700">
-          Зуб {tooth.fdi_number} <span className="text-sm font-normal text-gray-400">(FDI)</span>
+          Зуб {fdiToDisplay(tooth.fdi_number)} <span className="text-sm font-normal text-gray-400">(FDI)</span>
         </h4>
       </div>
 

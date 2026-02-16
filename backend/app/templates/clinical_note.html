@@ -116,7 +116,7 @@
         <div class="section-title">Зубы</div>
         {% for tooth in draft.teeth %}
         <div class="tooth-card">
-            <div class="tooth-number">Зуб {{ tooth.get("fdi_number", "?") }} (FDI)</div>
+            <div class="tooth-number">Зуб {{ tooth.get("fdi_number", "?") | fdi_display }} (FDI)</div>
             <p><strong>Диагноз:</strong> {{ tooth.get("diagnosis", "Не указан") }}</p>
             {% if tooth.get("surfaces_involved") %}
             <p><strong>Поверхности:</strong> {{ tooth.surfaces_involved | join(", ") }}</p>

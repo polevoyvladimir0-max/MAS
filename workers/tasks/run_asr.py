@@ -6,6 +6,8 @@ from uuid import uuid4
 
 from workers.celery_app import celery_app
 from workers.providers import get_asr_provider
+from workers.providers.base import ASRResult
+from workers.providers.transcript_postprocessor import postprocess_dental_transcript
 from workers.tasks.helpers import (
     get_sync_session,
     run_async,
@@ -48,6 +50,21 @@ def task_run_asr(self, _prev_result: dict | None, job_id: str, audio_record_id: 
         # Call ASR provider (async → sync bridge via run_async)
         asr_provider = get_asr_provider()
         result = run_async(asr_provider.transcribe(audio_data))
+
+        # Post-process transcript: fix FDI notation, dental terms
+        original_text = result.text
+        processed_text = postprocess_dental_transcript(original_text)
+        if processed_text != original_text:
+            logger.info(
+                "[job=%s enc=%s] Transcript post-processed: FDI numbers fixed",
+                job_id, encounter_id,
+            )
+            result = ASRResult(
+                text=processed_text,
+                segments=result.segments,
+                language=result.language,
+                duration_sec=result.duration_sec,
+            )
 
         # Save transcript to MinIO
         transcript_data = {

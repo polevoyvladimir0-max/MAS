@@ -50,6 +50,7 @@ class PDFGenerator:
         )
         self.env.filters["format_date"] = self._format_date
         self.env.filters["format_datetime"] = self._format_datetime
+        self.env.filters["fdi_display"] = lambda n: f"{n // 10}.{n % 10}" if isinstance(n, int) else str(n)
 
     @staticmethod
     def _format_date(dt) -> str:
