@@ -59,9 +59,16 @@ def task_run_asr(self, _prev_result: dict | None, job_id: str, audio_record_id: 
                 "[job=%s enc=%s] Transcript post-processed: FDI numbers fixed",
                 job_id, encounter_id,
             )
+            # Post-process segments too so text and segments stay in sync
+            processed_segments = []
+            for seg in result.segments:
+                processed_segments.append({
+                    **seg,
+                    "text": postprocess_dental_transcript(seg["text"]),
+                })
             result = ASRResult(
                 text=processed_text,
-                segments=result.segments,
+                segments=processed_segments,
                 language=result.language,
                 duration_sec=result.duration_sec,
             )

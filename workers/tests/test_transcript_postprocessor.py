@@ -39,6 +39,41 @@ class TestFDICommaToDot:
         # Зуб 9+ не существует
         assert _fix_fdi_comma_to_dot("зубы 3,9") == "зубы 3,9"
 
+    def test_singular_zub(self):
+        """Единственное число: 'Зуб 4,6'"""
+        result = _fix_fdi_comma_to_dot("Зуб 4,6 кариозный процесс")
+        assert "4.6" in result
+
+    def test_zuba_genitive(self):
+        """Родительный: 'зуба 3,6'"""
+        result = _fix_fdi_comma_to_dot("лечение зуба 3,6")
+        assert "3.6" in result
+
+    def test_zube_prepositional(self):
+        """Предложный: 'на зубе 2,4'"""
+        result = _fix_fdi_comma_to_dot("кариес на зубе 2,4")
+        assert "2.4" in result
+
+    def test_zubov_genitive_plural(self):
+        """Родительный мн.: 'зубов 1,5,2,5'"""
+        result = _fix_fdi_comma_to_dot("удаление зубов 1,5,2,5")
+        assert "1.5, 2.5" in result
+
+    def test_new_context_most(self):
+        """Контекст: мост"""
+        assert "3.5" in _fix_fdi_comma_to_dot("мост 3,5")
+        assert "1.6" in _fix_fdi_comma_to_dot("моста 1,6")
+
+    def test_new_context_vinir(self):
+        """Контекст: винир/виниры"""
+        assert "1.1" in _fix_fdi_comma_to_dot("винир 1,1")
+        assert "2.2" in _fix_fdi_comma_to_dot("виниры 2,2")
+
+    def test_new_context_vkladka(self):
+        """Контекст: вкладка/вкладки"""
+        assert "4.6" in _fix_fdi_comma_to_dot("вкладка 4,6")
+        assert "3.7" in _fix_fdi_comma_to_dot("вкладки 3,7")
+
 
 class TestDentalTermsFix:
     def test_koreosniy_to_kariosniy(self):
@@ -64,6 +99,38 @@ class TestFDIConversion:
     def test_roundtrip(self):
         for fdi in [11, 18, 21, 28, 31, 38, 41, 48]:
             assert fdi_dot_to_int(fdi_int_to_dot(fdi)) == fdi
+
+
+class TestNegativeCases:
+    """Паттерны, которые НЕ должны конвертироваться."""
+
+    def test_hours_unchanged(self):
+        assert _fix_fdi_comma_to_dot("через 3,5 часа") == "через 3,5 часа"
+
+    def test_temperature_unchanged(self):
+        text = "температура 37,5 градусов"
+        assert _fix_fdi_comma_to_dot(text) == text
+
+    def test_millimeters_unchanged(self):
+        text = "глубина 2,5 мм"
+        assert _fix_fdi_comma_to_dot(text) == text
+
+    def test_percentage_unchanged(self):
+        text = "раствор 3,5%"
+        assert _fix_fdi_comma_to_dot(text) == text
+
+    def test_date_unchanged(self):
+        text = "22 января 1926 года"
+        assert _fix_fdi_comma_to_dot(text) == text
+
+    def test_large_numbers_unchanged(self):
+        text = "стоимость 15,500 рублей"
+        assert _fix_fdi_comma_to_dot(text) == text
+
+    def test_no_context_unchanged(self):
+        """Без стоматологического контекста — не трогать."""
+        text = "взял 3,5 из коробки"
+        assert _fix_fdi_comma_to_dot(text) == text
 
 
 class TestFullPostprocessing:

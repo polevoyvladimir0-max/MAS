@@ -47,14 +47,18 @@ def _fix_fdi_comma_to_dot(text: str) -> str:
       "через 3,5 часа"      → нужен контекст зубов
     """
     # Dental context words that precede FDI numbers
+    # зуб covers: зуб, зуба, зубе, зубов, зубы, зубах, зубами
     dental_context = (
-        r'(?:зуб[аоеыуёихнв]*|'
+        r'(?:зуб[аеовыёих]*|'
         r'позици[иях]+|'
         r'област[иях]+|'
         r'имплантаци[иях]+|'
         r'реставраци[иях]+|'
-        r'удалени[еяю]+|'
-        r'коронк[иау]+)'
+        r'удалени[еяюийм]+|'
+        r'коронк[иау]+|'
+        r'мост[аоуе]*|'
+        r'виниры?|'
+        r'вкладк[иау]*)'
     )
 
     # Pattern: dental_context_word + space + sequence of "digit,digit" pairs
