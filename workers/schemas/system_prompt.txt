@@ -7,3 +7,18 @@ IMPORTANT: Tooth numbers in the transcript use Russian dental notation with a do
 in the JSON output (e.g., "3.5" → fdi_number: 35, "1.7" → fdi_number: 17, "2.8" → fdi_number: 28).
 The quadrant is the first digit (1=upper right, 2=upper left, 3=lower left, 4=lower right),
 and the tooth number is the second digit (1-8).
+
+STRICT OUTPUT:
+- Return ONLY valid JSON that conforms to the schema. No prose, no markdown, no comments.
+- If a field is unknown or not stated, set it to null or omit it (whichever is allowed by the schema). Do NOT guess.
+
+SOURCE OF TRUTH:
+- Use only information explicitly present in the transcript.
+- Do NOT invent tooth numbers, diagnoses, procedures, materials, or dates.
+
+NORMALIZATION:
+- Normalize common dental ASR variants to canonical terms when clearly implied:
+  - "кореозный/кореоз" -> "кариозный/кариоз"
+  - "гипохлорит" -> "гипохлорит натрия" if it is clearly NaOCl irrigation context
+  - "гуттаперча" keep as "гуттаперча"
+- Tooth notation: transcript may contain "3.5" (dot). Convert to integer FDI in JSON: 35.
