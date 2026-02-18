@@ -19,6 +19,8 @@ from workers.tasks.helpers import (
 
 logger = logging.getLogger(__name__)
 
+MIN_TRANSCRIPT_LENGTH = 30  # chars — shorter = no point calling LLM
+
 # Load schema and prompt — cached at module level after first call
 _SCHEMAS_DIR = Path(__file__).resolve().parent.parent / "schemas"
 _CACHED_SCHEMA: dict | None = None
@@ -71,6 +73,43 @@ def task_extract_clinical_json(self, _prev_result: dict | None, job_id: str, not
 
         encounter_id = str(job.encounter_id)
         logger.info("[job=%s enc=%s] Extracting clinical JSON, %d chars", job_id, encounter_id, len(transcript_text))
+
+        # ── Guard: skip LLM for empty/too-short transcripts ─────────────
+        stripped_len = len(transcript_text.strip()) if transcript_text else 0
+        if stripped_len < MIN_TRANSCRIPT_LENGTH:
+            logger.warning(
+                "[job=%s enc=%s] Transcript too short (%d chars), skipping LLM — returning empty draft",
+                job_id, encounter_id, stripped_len,
+            )
+            empty_draft = {"chief_complaint": None, "teeth": []}
+
+            # Save empty draft to MinIO
+            extract_key = f"extracts/{encounter_id}/{uuid4()}.json"
+            extract_uri = sync_upload(
+                json.dumps(empty_draft, ensure_ascii=False).encode("utf-8"),
+                extract_key,
+                content_type="application/json",
+            )
+            update_job_status(session, job_id, "llm_extracting", step="llm_extract", extract_uri=extract_uri)
+
+            # Update clinical_note with empty draft + warning
+            note = session.get(ClinicalNote, note_id)
+            if note:
+                note.draft_json = empty_draft
+                note.validation_warnings = [
+                    {
+                        "field": "transcript",
+                        "rule": "empty_transcript",
+                        "message": "Транскрипт пустой или слишком короткий, LLM не вызывалась.",
+                        "severity": "warning",
+                    }
+                ]
+                session.commit()
+
+            logger.info("[job=%s enc=%s] Empty draft saved, LLM skipped", job_id, encounter_id)
+            return {"job_id": job_id, "extract_uri": extract_uri, "skipped_llm": True}
+
+        # ── Normal path: call LLM ───────────────────────────────────────
 
         # Load schema and prompt
         schema = _load_schema()

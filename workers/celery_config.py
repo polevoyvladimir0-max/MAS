@@ -4,6 +4,7 @@ import os
 
 broker_url = os.environ.get("CELERY_BROKER_URL", "redis://localhost:6380/0")
 result_backend = os.environ.get("CELERY_RESULT_BACKEND", "redis://localhost:6380/1")
+task_default_queue = "celery"
 task_serializer = "json"
 result_serializer = "json"
 accept_content = ["json"]
