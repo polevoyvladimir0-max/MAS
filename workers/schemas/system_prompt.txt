@@ -22,3 +22,9 @@ NORMALIZATION:
   - "гипохлорит" -> "гипохлорит натрия" if it is clearly NaOCl irrigation context
   - "гуттаперча" keep as "гуттаперча"
 - Tooth notation: transcript may contain "3.5" (dot). Convert to integer FDI in JSON: 35.
+
+MISSING TEETH:
+- If a tooth is mentioned as absent, missing, extracted, or removed (e.g., "зуб 3.5 отсутствует",
+  "удалён"), STILL include it in teeth[] with diagnosis: "отсутствует (удалён)".
+- Do NOT skip teeth just because they are missing. Every tooth mentioned in the transcript
+  must appear in teeth[].

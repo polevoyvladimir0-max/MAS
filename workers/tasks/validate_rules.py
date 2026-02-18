@@ -1,6 +1,7 @@
 """Task 4: Apply deterministic business rules to draft_json."""
 
 import logging
+import re
 from datetime import datetime, timezone
 
 from workers.celery_app import celery_app
@@ -9,7 +10,47 @@ from workers.tasks.helpers import get_sync_session, update_job_error, update_job
 logger = logging.getLogger(__name__)
 
 
-def validate_clinical_rules(draft: dict) -> list[dict]:
+# ── FDI extraction helpers ───────────────────────────────────────────────────
+
+
+def _extract_fdi_from_transcript(transcript_text: str | None) -> set[int]:
+    """Extract integer FDI numbers mentioned in post-processed transcript.
+
+    Post-processor already converted "3,5" → "3.5", so we look for
+    patterns like "3.5", "1.7" in dental context.
+
+    Returns set of integer FDI numbers (e.g., {35, 37, 17}).
+    """
+    if not transcript_text:
+        return set()
+
+    # Match N.N where N is 1-4 and N is 1-8 (valid FDI quadrant.tooth)
+    pattern = r"(?<!\d)([1-4])\.([1-8])(?!\d)"
+    fdi_set = set()
+    for match in re.finditer(pattern, transcript_text):
+        quadrant = int(match.group(1))
+        tooth = int(match.group(2))
+        fdi_set.add(quadrant * 10 + tooth)
+
+    return fdi_set
+
+
+def _extract_fdi_from_draft(draft_json: dict | None) -> set[int]:
+    """Extract FDI numbers from draft_json teeth array."""
+    if not draft_json:
+        return set()
+    teeth = draft_json.get("teeth", [])
+    return {t.get("fdi_number") for t in teeth if t.get("fdi_number")}
+
+
+# ── Validation rules ────────────────────────────────────────────────────────
+
+
+def validate_clinical_rules(
+    draft: dict,
+    transcript_text: str | None = None,
+    job_id: str | None = None,
+) -> list[dict]:
     """Deterministic rules. Returns list of warnings."""
     warnings = []
 
@@ -38,6 +79,27 @@ def validate_clinical_rules(draft: dict) -> list[dict]:
                 "severity": "info",
             })
 
+    # FDI coverage check: all FDI from transcript must be in draft_json
+    if transcript_text:
+        transcript_fdi = _extract_fdi_from_transcript(transcript_text)
+        draft_fdi = _extract_fdi_from_draft(draft)
+        missing_from_draft = transcript_fdi - draft_fdi
+
+        if missing_from_draft:
+            missing_str = ", ".join(str(f) for f in sorted(missing_from_draft))
+            warnings.append({
+                "field": "teeth",
+                "rule": "fdi_coverage",
+                "message": f"Зубы из транскрипта отсутствуют в draft_json: {missing_str}",
+                "severity": "warning",
+            })
+            logger.warning(
+                "[job=%s] FDI coverage gap: transcript mentions %s but draft_json only has %s",
+                job_id,
+                sorted(transcript_fdi),
+                sorted(draft_fdi),
+            )
+
     return warnings
 
 
@@ -60,7 +122,11 @@ def task_validate_rules(self, _prev_result: dict | None, job_id: str, note_id: s
             raise ValueError(f"ClinicalNote {note_id} not found")
 
         draft = note.draft_json or {}
-        warnings = validate_clinical_rules(draft)
+        warnings = validate_clinical_rules(
+            draft,
+            transcript_text=note.transcript_text,
+            job_id=job_id,
+        )
 
         # Update clinical_note
         note.validation_warnings = warnings
