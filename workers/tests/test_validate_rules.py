@@ -6,6 +6,7 @@ from workers.tasks.validate_rules import (
     _extract_fdi_from_draft,
     _extract_fdi_from_transcript,
     _validate_fdi_range,
+    _validate_icd10_codes,
     _validate_prescriptions,
     _validate_tooth_status_consistency,
     _validate_treatment_plan_refs,
@@ -366,3 +367,66 @@ class TestCornerCasesV2:
         }
         assert len(_validate_fdi_range(draft)) == 0
         assert len(_validate_prescriptions(draft)) == 0
+
+
+# ── ICD-10 soft validation ────────────────────────────────────────────────
+
+
+class TestICD10Validation:
+    """ICD-10 soft validation — проверка формата кодов."""
+
+    def test_valid_icd10_cyrillic_k(self):
+        """К04.5 — кириллическая К, валидный формат после нормализации."""
+        draft = {"diagnosis_summary": "К04.5 хронический периодонтит"}
+        warnings = _validate_icd10_codes(draft)
+        assert len(warnings) == 0
+
+    def test_valid_icd10_tooth(self):
+        """Код в diagnosis зуба."""
+        draft = {"teeth": [{"fdi_number": 26, "diagnosis": "К04.5 хронический периодонтит"}]}
+        warnings = _validate_icd10_codes(draft)
+        assert len(warnings) == 0
+
+    def test_valid_icd10_k02(self):
+        """K02.1 кариес дентина — валидный."""
+        draft = {"diagnosis_summary": "K02.1 кариес дентина"}
+        warnings = _validate_icd10_codes(draft)
+        assert len(warnings) == 0
+
+    def test_incomplete_icd10_no_decimal(self):
+        """K04 без точки и десятичной части — неполный формат."""
+        draft = {"diagnosis_summary": "K04 периодонтит"}
+        warnings = _validate_icd10_codes(draft)
+        assert any("icd10_format" in w for w in warnings)
+
+    def test_no_icd10_no_warnings(self):
+        """Текст без МКБ-кодов — нет warnings."""
+        draft = {"diagnosis_summary": "хронический периодонтит зуба 2.6 в стадии обострения"}
+        warnings = _validate_icd10_codes(draft)
+        assert len(warnings) == 0
+
+    def test_null_fields_no_crash(self):
+        """Null/отсутствующие поля — не падает."""
+        assert len(_validate_icd10_codes({})) == 0
+        assert len(_validate_icd10_codes({"diagnosis_summary": None})) == 0
+        assert len(_validate_icd10_codes({"teeth": [{"fdi_number": 36}]})) == 0
+
+    def test_multiple_codes_in_summary(self):
+        """Несколько кодов в одном поле — все валидные."""
+        draft = {"diagnosis_summary": "К04.5 периодонтит 2.6. К02.1 кариес дентина 3.7"}
+        warnings = _validate_icd10_codes(draft)
+        assert len(warnings) == 0
+
+    def test_mixed_valid_and_invalid(self):
+        """Один код валидный, другой нет."""
+        draft = {"diagnosis_summary": "К04.5 периодонтит, К00 адентия"}
+        warnings = _validate_icd10_codes(draft)
+        # К04.5 — ок, К00 без точки — warning
+        assert len(warnings) == 1
+        assert "К00" in warnings[0]
+
+    def test_cyrillic_k_normalized(self):
+        """Кириллическая К нормализуется в латинскую K."""
+        draft = {"teeth": [{"fdi_number": 36, "diagnosis": "К04.01 острый пульпит"}]}
+        warnings = _validate_icd10_codes(draft)
+        assert len(warnings) == 0

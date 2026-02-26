@@ -81,6 +81,7 @@ class TreatmentStep(BaseModel):
     description: str
     teeth_involved: Optional[list[int]] = None
     category: Optional[str] = None
+    timeframe: Optional[str] = None
 
 
 class Prescription(BaseModel):

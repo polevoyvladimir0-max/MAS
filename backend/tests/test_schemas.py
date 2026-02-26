@@ -275,3 +275,28 @@ class TestDentalClinicalNote:
         note = DentalClinicalNote(**data)
         assert len(note.prescriptions) == 2
         assert note.prescriptions[1].duration == "7 дней"
+
+    def test_treatment_plan_with_timeframe(self):
+        """План лечения с временными рамками."""
+        data = {
+            "teeth": [],
+            "treatment_plan": [
+                {"step": 1, "description": "Профгигиена", "category": "hygiene", "timeframe": "в этот визит"},
+                {"step": 2, "description": "Санация", "teeth_involved": [28], "category": "therapy", "timeframe": "через 7 дней"},
+                {"step": 3, "description": "Имплантация", "teeth_involved": [35, 37], "category": "implantation", "timeframe": "после приживления имплантатов (3-6 мес)"},
+            ],
+        }
+        note = DentalClinicalNote(**data)
+        assert note.treatment_plan[0].timeframe == "в этот визит"
+        assert note.treatment_plan[2].timeframe is not None
+
+    def test_treatment_plan_timeframe_null(self):
+        """Timeframe не указан — null по умолчанию."""
+        data = {
+            "teeth": [],
+            "treatment_plan": [
+                {"step": 1, "description": "Гигиена", "category": "hygiene"},
+            ],
+        }
+        note = DentalClinicalNote(**data)
+        assert note.treatment_plan[0].timeframe is None

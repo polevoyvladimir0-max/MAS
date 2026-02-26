@@ -27,8 +27,12 @@ RECORD STRUCTURE — fill each section ONLY if mentioned in the transcript:
    - treatment_performed: what was DONE to this tooth DURING this visit
    - endo_details: only if endodontic treatment was performed
    - materials, anesthesia, surfaces_involved, mobility (0-3 integer), notes
-8. diagnosis_summary — overall diagnosis text, may include ICD codes (К04.5, К02.1, etc.)
-9. treatment_plan[] — planned steps with description, teeth_involved (FDI integers), category
+8. diagnosis_summary — overall diagnosis text. If ICD-10 codes are explicitly stated in transcript
+   (e.g. "К04.5"), include them. Do NOT invent ICD codes if they are not spoken.
+   Per-tooth diagnosis goes into teeth[].diagnosis.
+9. treatment_plan[] — planned steps with description, teeth_involved (FDI integers), category, timeframe
+   - timeframe: when this step should happen ("в этот визит", "через 7 дней", "после приживления имплантатов")
+   - If timeframe is not mentioned, set to null
 10. treatment_performed_summary — what was actually done during this visit (overall narrative)
 11. recommendations — post-treatment instructions to patient
 12. prescriptions[] — medications: drug (required), dosage, frequency, duration

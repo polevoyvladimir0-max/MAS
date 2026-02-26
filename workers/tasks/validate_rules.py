@@ -93,6 +93,49 @@ def _validate_prescriptions(draft_json: dict) -> list[str]:
     return warnings
 
 
+# ICD-10 стоматология: буква (латинская или кириллическая К) + 2 цифры + опционально .цифра(ы)
+_ICD10_PATTERN = re.compile(r'[KК]\d{2}(?:\.\d{1,2})?', re.IGNORECASE)
+# Строгий формат: только латинская K + 2 цифры + точка + 1-2 цифры
+_ICD10_STRICT = re.compile(r'^K\d{2}\.\d{1,2}$')
+
+
+def _validate_icd10_codes(draft_json: dict) -> list[str]:
+    """Soft validation: если в тексте есть что-то похожее на ICD-10, проверить формат.
+
+    Проверяет:
+    - diagnosis_summary
+    - teeth[].diagnosis
+
+    НЕ блокирует: только warning. Врач мог не диктовать код, LLM мог выдумать.
+    """
+    warnings = []
+
+    # Проверить diagnosis_summary
+    summary = draft_json.get("diagnosis_summary") or ""
+    for match in _ICD10_PATTERN.finditer(summary):
+        code = match.group()
+        # Нормализовать кириллическую К → латинскую K
+        normalized = code.replace('К', 'K').replace('к', 'K')
+        if not _ICD10_STRICT.match(normalized):
+            warnings.append(
+                f"icd10_format: '{code}' в diagnosis_summary — неполный формат МКБ-10 (ожидается K##.#)"
+            )
+
+    # Проверить teeth[].diagnosis
+    for tooth in draft_json.get("teeth", []):
+        fdi = tooth.get("fdi_number", "?")
+        diag = tooth.get("diagnosis") or ""
+        for match in _ICD10_PATTERN.finditer(diag):
+            code = match.group()
+            normalized = code.replace('К', 'K').replace('к', 'K')
+            if not _ICD10_STRICT.match(normalized):
+                warnings.append(
+                    f"icd10_format_tooth_{fdi}: '{code}' — неполный формат МКБ-10 (ожидается K##.#)"
+                )
+
+    return warnings
+
+
 def validate_clinical_rules(
     draft: dict,
     transcript_text: str | None = None,
@@ -163,6 +206,10 @@ def validate_clinical_rules(
     for msg in _validate_prescriptions(draft):
         rule = msg.split(":")[0]
         warnings.append({"field": "prescriptions", "rule": rule, "message": msg.split(": ", 1)[1], "severity": "warning"})
+
+    for msg in _validate_icd10_codes(draft):
+        rule = msg.split(":")[0]
+        warnings.append({"field": "diagnosis", "rule": rule, "message": msg.split(": ", 1)[1], "severity": "warning"})
 
     return warnings
 

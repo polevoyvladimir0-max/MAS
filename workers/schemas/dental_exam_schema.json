@@ -147,6 +147,10 @@
           "category": {
             "type": ["string", "null"],
             "enum": ["hygiene", "therapy", "endodontics", "surgery", "prosthetics", "implantation", "orthodontics", "other", null]
+          },
+          "timeframe": {
+            "type": ["string", "null"],
+            "description": "Временные рамки этапа. Примеры: 'в этот визит', 'через 7 дней', 'после приживления имплантатов (3-6 мес)', 'в течение 1-2 недель'"
           }
         },
         "additionalProperties": false
