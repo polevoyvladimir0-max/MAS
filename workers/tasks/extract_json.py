@@ -28,9 +28,13 @@ _CACHED_PROMPT: str | None = None
 
 
 def _load_schema() -> dict:
+    """Load dental exam schema, fallback to legacy endo schema."""
     global _CACHED_SCHEMA
     if _CACHED_SCHEMA is None:
-        schema_path = _SCHEMAS_DIR / "endo_therapy_schema.json"
+        schema_path = _SCHEMAS_DIR / "dental_exam_schema.json"
+        if not schema_path.exists():
+            schema_path = _SCHEMAS_DIR / "endo_therapy_schema.json"
+            logger.warning("dental_exam_schema.json not found, using legacy endo_therapy_schema")
         with open(schema_path, "r", encoding="utf-8") as f:
             _CACHED_SCHEMA = json.load(f)
     return _CACHED_SCHEMA
@@ -121,9 +125,9 @@ def task_extract_clinical_json(self, _prev_result: dict | None, job_id: str, not
             llm_provider.extract_clinical_json(transcript_text, schema, system_prompt)
         )
 
-        # Validate output through DraftJsonSchema
-        from app.schemas.clinical_note import DraftJsonSchema
-        validated = DraftJsonSchema.model_validate(result.parsed_json)
+        # Validate output through DentalClinicalNote (falls back to legacy DraftJsonSchema)
+        from app.schemas.clinical_note import DentalClinicalNote
+        validated = DentalClinicalNote.model_validate(result.parsed_json)
 
         # Save extract to MinIO
         extract_key = f"extracts/{encounter_id}/{uuid4()}.json"

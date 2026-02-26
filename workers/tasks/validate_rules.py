@@ -46,6 +46,53 @@ def _extract_fdi_from_draft(draft_json: dict | None) -> set[int]:
 # ── Validation rules ────────────────────────────────────────────────────────
 
 
+def _validate_tooth_status_consistency(draft_json: dict) -> list[str]:
+    """Зуб missing + endo_details = конфликт. missing + treatment_performed допустимо (удаление)."""
+    warnings = []
+    for tooth in draft_json.get("teeth", []):
+        fdi = tooth.get("fdi_number")
+        status = tooth.get("status")
+        if status == "missing" and tooth.get("endo_details"):
+            warnings.append(f"tooth_{fdi}_status_conflict: зуб {fdi} отсутствует, но указаны детали эндо")
+    return warnings
+
+
+def _validate_treatment_plan_refs(draft_json: dict) -> list[str]:
+    """План ссылается на зуб, которого нет в teeth[]."""
+    warnings = []
+    known_fdi = {t.get("fdi_number") for t in draft_json.get("teeth", []) if t.get("fdi_number")}
+    for step in (draft_json.get("treatment_plan") or []):
+        for fdi in (step.get("teeth_involved") or []):
+            if fdi not in known_fdi:
+                warnings.append(f"plan_unknown_tooth_{fdi}: план ссылается на зуб {fdi}, которого нет в teeth[]")
+    return warnings
+
+
+def _validate_fdi_range(draft_json: dict) -> list[str]:
+    """Все FDI числа валидны (квадрант 1-4, зуб 1-8)."""
+    warnings = []
+    for tooth in draft_json.get("teeth", []):
+        fdi = tooth.get("fdi_number")
+        if fdi is None:
+            warnings.append("tooth_no_fdi: зуб без fdi_number")
+            continue
+        q, t = fdi // 10, fdi % 10
+        if q < 1 or q > 4:
+            warnings.append(f"tooth_{fdi}_invalid_quadrant: квадрант {q}")
+        if t < 1 or t > 8:
+            warnings.append(f"tooth_{fdi}_invalid_tooth: номер {t}")
+    return warnings
+
+
+def _validate_prescriptions(draft_json: dict) -> list[str]:
+    """Назначения должны содержать название препарата."""
+    warnings = []
+    for rx in (draft_json.get("prescriptions") or []):
+        if not rx.get("drug"):
+            warnings.append("prescription_no_drug: назначение без названия препарата")
+    return warnings
+
+
 def validate_clinical_rules(
     draft: dict,
     transcript_text: str | None = None,
@@ -99,6 +146,23 @@ def validate_clinical_rules(
                 sorted(transcript_fdi),
                 sorted(draft_fdi),
             )
+
+    # Extended validation rules (dental clinical card v2)
+    for msg in _validate_tooth_status_consistency(draft):
+        rule = msg.split(":")[0]
+        warnings.append({"field": "teeth", "rule": rule, "message": msg.split(": ", 1)[1], "severity": "warning"})
+
+    for msg in _validate_treatment_plan_refs(draft):
+        rule = msg.split(":")[0]
+        warnings.append({"field": "treatment_plan", "rule": rule, "message": msg.split(": ", 1)[1], "severity": "warning"})
+
+    for msg in _validate_fdi_range(draft):
+        rule = msg.split(":")[0]
+        warnings.append({"field": "teeth", "rule": rule, "message": msg.split(": ", 1)[1], "severity": "error"})
+
+    for msg in _validate_prescriptions(draft):
+        rule = msg.split(":")[0]
+        warnings.append({"field": "prescriptions", "rule": rule, "message": msg.split(": ", 1)[1], "severity": "warning"})
 
     return warnings
 

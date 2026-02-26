@@ -1,10 +1,14 @@
-"""Tests for validate_rules — FDI coverage check + existing rules."""
+"""Tests for validate_rules — FDI coverage check + existing rules + v2 validators."""
 
 import pytest
 
 from workers.tasks.validate_rules import (
     _extract_fdi_from_draft,
     _extract_fdi_from_transcript,
+    _validate_fdi_range,
+    _validate_prescriptions,
+    _validate_tooth_status_consistency,
+    _validate_treatment_plan_refs,
     validate_clinical_rules,
 )
 
@@ -183,3 +187,182 @@ class TestEndoRules:
         warnings = validate_clinical_rules(draft)
         irr_warnings = [w for w in warnings if w["rule"] == "irrigation_needs_material"]
         assert len(irr_warnings) == 1
+
+
+# ── Tooth status consistency ───────────────────────────────────────────────
+
+
+class TestToothStatusConsistency:
+    def test_missing_with_endo_warns(self):
+        draft = {"teeth": [{"fdi_number": 35, "status": "missing", "endo_details": {"canals_found": 3}}]}
+        warnings = _validate_tooth_status_consistency(draft)
+        assert any("status_conflict" in w for w in warnings)
+
+    def test_present_with_endo_ok(self):
+        draft = {"teeth": [{"fdi_number": 36, "status": "present", "endo_details": {"canals_found": 3}}]}
+        assert len(_validate_tooth_status_consistency(draft)) == 0
+
+    def test_no_status_no_warning(self):
+        draft = {"teeth": [{"fdi_number": 36, "endo_details": {"canals_found": 3}}]}
+        assert len(_validate_tooth_status_consistency(draft)) == 0
+
+    def test_missing_with_treatment_performed_ok(self):
+        """Удаление зуба: missing + treatment_performed допустимо."""
+        draft = {"teeth": [{"fdi_number": 26, "status": "missing", "treatment_performed": "удаление"}]}
+        warnings = _validate_tooth_status_consistency(draft)
+        assert not any("status_conflict" in w for w in warnings)
+
+    def test_implant_no_conflict(self):
+        draft = {"teeth": [{"fdi_number": 35, "status": "implant", "existing_restorations": "коронка на имплантате"}]}
+        assert len(_validate_tooth_status_consistency(draft)) == 0
+
+
+# ── Treatment plan refs ────────────────────────────────────────────────────
+
+
+class TestTreatmentPlanRefs:
+    def test_unknown_tooth_warns(self):
+        draft = {
+            "teeth": [{"fdi_number": 28}],
+            "treatment_plan": [{"description": "Удаление", "teeth_involved": [28, 99]}],
+        }
+        assert any("99" in w for w in _validate_treatment_plan_refs(draft))
+
+    def test_all_teeth_known_ok(self):
+        draft = {
+            "teeth": [{"fdi_number": 28}, {"fdi_number": 38}],
+            "treatment_plan": [{"description": "Удаление", "teeth_involved": [28, 38]}],
+        }
+        assert len(_validate_treatment_plan_refs(draft)) == 0
+
+    def test_no_plan_ok(self):
+        assert len(_validate_treatment_plan_refs({"teeth": []})) == 0
+
+    def test_plan_step_no_teeth_ok(self):
+        """Профгигиена — без привязки к зубам."""
+        draft = {
+            "teeth": [],
+            "treatment_plan": [{"description": "Профгигиена", "teeth_involved": None}],
+        }
+        assert len(_validate_treatment_plan_refs(draft)) == 0
+
+
+# ── FDI range validation v2 ───────────────────────────────────────────────
+
+
+class TestFDIRangeV2:
+    def test_all_valid(self):
+        assert len(_validate_fdi_range({"teeth": [
+            {"fdi_number": 11}, {"fdi_number": 18}, {"fdi_number": 21},
+            {"fdi_number": 48}, {"fdi_number": 35},
+        ]})) == 0
+
+    def test_quadrant_5_invalid(self):
+        assert any("quadrant" in w for w in _validate_fdi_range({"teeth": [{"fdi_number": 55}]}))
+
+    def test_tooth_0_invalid(self):
+        assert any("invalid" in w for w in _validate_fdi_range({"teeth": [{"fdi_number": 10}]}))
+
+    def test_tooth_9_invalid(self):
+        assert any("invalid" in w for w in _validate_fdi_range({"teeth": [{"fdi_number": 19}]}))
+
+    def test_no_fdi_warns(self):
+        assert any("no_fdi" in w for w in _validate_fdi_range({"teeth": [{"diagnosis": "кариес"}]}))
+
+
+# ── Prescriptions validation ──────────────────────────────────────────────
+
+
+class TestPrescriptionsValidation:
+    def test_valid(self):
+        assert len(_validate_prescriptions({"prescriptions": [{"drug": "Найз", "dosage": "1т"}]})) == 0
+
+    def test_no_drug_warns(self):
+        assert any("no_drug" in w for w in _validate_prescriptions({"prescriptions": [{"dosage": "1т"}]}))
+
+    def test_none_prescriptions_ok(self):
+        assert len(_validate_prescriptions({})) == 0
+
+    def test_empty_prescriptions_ok(self):
+        assert len(_validate_prescriptions({"prescriptions": []})) == 0
+
+
+# ── Corner cases from real practice ───────────────────────────────────────
+
+
+class TestCornerCasesV2:
+    """Edge cases из реальной практики."""
+
+    def test_same_tooth_diagnosis_and_treatment(self):
+        """Зуб с диагнозом + лечение на том же визите (типичный сценарий)."""
+        draft = {"teeth": [{
+            "fdi_number": 26,
+            "status": "present",
+            "diagnosis": "К04.5 хронический периодонтит",
+            "treatment_performed": "удаление",
+        }]}
+        assert len(_validate_tooth_status_consistency(draft)) == 0
+
+    def test_multiple_teeth_same_diagnosis(self):
+        """Несколько зубов с одним диагнозом (кариес 28, 38)."""
+        draft = {"teeth": [
+            {"fdi_number": 28, "diagnosis": "кариозный процесс"},
+            {"fdi_number": 38, "diagnosis": "кариозный процесс"},
+        ]}
+        assert len(_validate_fdi_range(draft)) == 0
+
+    def test_root_remnant_status(self):
+        """Корень зуба (root_remnant) — не missing, не present."""
+        draft = {"teeth": [{"fdi_number": 46, "status": "root_remnant", "diagnosis": "корень зуба"}]}
+        assert len(_validate_tooth_status_consistency(draft)) == 0
+
+    def test_golden_consultation_transcript(self):
+        """Эталон: наш реальный m4a → ожидаемая структура карты."""
+        draft = {
+            "complaints": "частичное отсутствие зубов",
+            "disease_anamnesis": "зубы удалены более года назад",
+            "status_localis": {"periodontal_status": "зубные отложения"},
+            "teeth": [
+                {"fdi_number": 35, "status": "missing", "diagnosis": "отсутствует (удалён)"},
+                {"fdi_number": 37, "status": "missing", "diagnosis": "отсутствует (удалён)"},
+                {"fdi_number": 17, "status": "present", "existing_restorations": "композитная реставрация"},
+                {"fdi_number": 16, "status": "present", "existing_restorations": "композитная реставрация"},
+                {"fdi_number": 25, "status": "present", "existing_restorations": "композитная реставрация"},
+                {"fdi_number": 27, "status": "present", "existing_restorations": "композитная реставрация"},
+                {"fdi_number": 28, "status": "present", "diagnosis": "кариозный процесс"},
+                {"fdi_number": 38, "status": "present", "diagnosis": "кариозный процесс"},
+            ],
+            "treatment_plan": [
+                {"step": 1, "description": "Профгигиена", "category": "hygiene"},
+                {"step": 2, "description": "Санация", "teeth_involved": [28, 38], "category": "therapy"},
+                {"step": 3, "description": "Удаление 28, 38", "teeth_involved": [28, 38], "category": "surgery"},
+                {"step": 4, "description": "Имплантация 35, 37", "teeth_involved": [35, 37], "category": "implantation"},
+            ],
+        }
+        expected_fdi = {17, 16, 25, 27, 28, 38, 35, 37}
+        assert {t["fdi_number"] for t in draft["teeth"]} == expected_fdi
+        assert {t["fdi_number"] for t in draft["teeth"] if t.get("status") == "missing"} == {35, 37}
+        assert {t["fdi_number"] for t in draft["teeth"] if t.get("existing_restorations")} == {17, 16, 25, 27}
+        assert len(_validate_fdi_range(draft)) == 0
+        assert len(_validate_treatment_plan_refs(draft)) == 0
+        assert len(_validate_tooth_status_consistency(draft)) == 0
+
+    def test_golden_extraction_transcript(self):
+        """Эталон: удаление зуба 2.6 (пример из ТЗ)."""
+        draft = {
+            "complaints": "боль в зубе",
+            "teeth": [{
+                "fdi_number": 26,
+                "status": "present",
+                "condition": "разрушен на 2/3, перкуссия резкоболезненна, неподвижен",
+                "diagnosis": "К04.5 хронический периодонтит в стадии обострения",
+                "mobility": 0,
+                "treatment_performed": "удаление с разъединением корней, кюретаж лунки, гемостаз",
+                "anesthesia": "инфильтрационная Ultracain D-S 1.7ml",
+            }],
+            "prescriptions": [{"drug": "Найз", "dosage": "1 таблетка", "frequency": "при болях"}],
+            "recommendations": "4-5 дней без нагрузок",
+            "next_visit": "через 7 дней",
+        }
+        assert len(_validate_fdi_range(draft)) == 0
+        assert len(_validate_prescriptions(draft)) == 0

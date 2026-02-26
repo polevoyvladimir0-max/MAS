@@ -1,0 +1,185 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "DentalClinicalNote",
+  "description": "Структурированная запись амбулаторной стоматологической карты, извлечённая из транскрипта",
+  "type": "object",
+  "properties": {
+    "complaints": {
+      "type": ["string", "null"],
+      "description": "Жалобы пациента. Примеры: 'частичное отсутствие зубов', 'боль в зубе 3.6', 'кровоточивость дёсен, эстетический дискомфорт'"
+    },
+    "general_condition": {
+      "type": ["string", "null"],
+      "description": "Общее состояние пациента. Примеры: 'удовлетворительное', 'неудовлетворительное', 'коморбидное'"
+    },
+    "life_anamnesis": {
+      "type": ["string", "null"],
+      "description": "Анамнез жизни. Примеры: 'без особенностей', 'сахарный диабет II типа, гипертоническая болезнь'"
+    },
+    "allergy_anamnesis": {
+      "type": ["string", "null"],
+      "description": "Аллергологический анамнез. Примеры: 'аллергологический анамнез отрицает', 'аллергия на пенициллин', 'аллергия на лидокаин'"
+    },
+    "disease_anamnesis": {
+      "type": ["string", "null"],
+      "description": "Анамнез настоящего заболевания. Примеры: 'зубы нижней челюсти справа удалены более года назад, обратился с целью консультации', 'зуб начал болеть 3-4 дня назад, на момент приёма отмечает острую боль'"
+    },
+    "status_localis": {
+      "type": ["object", "null"],
+      "description": "Объективный осмотр полости рта",
+      "properties": {
+        "mucosa": {
+          "type": ["string", "null"],
+          "description": "Состояние слизистой оболочки. Пример: 'без патологических изменений'"
+        },
+        "periodontal_status": {
+          "type": ["string", "null"],
+          "description": "Пародонтальный статус. Примеры: 'зубные отложения, воспаление маргинальной слизистой', 'без особенностей'"
+        },
+        "occlusion": {
+          "type": ["string", "null"],
+          "description": "Прикус. Примеры: 'ортогнатический', 'глубокий'"
+        },
+        "other": {
+          "type": ["string", "null"],
+          "description": "Прочие находки. Примеры: 'ограничение открывания рта'"
+        }
+      },
+      "additionalProperties": false
+    },
+    "teeth": {
+      "type": "array",
+      "description": "Зубы, упомянутые в транскрипте — с объективным статусом, диагнозами, лечением",
+      "items": {
+        "type": "object",
+        "required": ["fdi_number"],
+        "properties": {
+          "fdi_number": {
+            "type": "integer",
+            "minimum": 11,
+            "maximum": 48,
+            "description": "FDI-номер зуба (целое). '3.5' в транскрипте → 35"
+          },
+          "status": {
+            "type": ["string", "null"],
+            "enum": ["present", "missing", "implant", "root_remnant", "deciduous", null],
+            "description": "present=есть, missing=удалён/отсутствует, implant=имплантат, root_remnant=корень, deciduous=молочный"
+          },
+          "condition": {
+            "type": ["string", "null"],
+            "description": "Объективное состояние зуба (status localis per tooth). Примеры: 'разрушен на 2/3, размягчённые ткани, перкуссия болезненна', 'интактный', 'композитная реставрация без дефектов'"
+          },
+          "diagnosis": {
+            "type": ["string", "null"],
+            "description": "Диагноз по зубу. Примеры: 'К02.1 кариес дентина', 'К04.01 острый пульпит', 'К04.5 хронический периодонтит в стадии обострения', 'отсутствует (удалён)'"
+          },
+          "surfaces_involved": {
+            "type": ["array", "null"],
+            "items": {"type": "string"},
+            "description": "Поверхности (O, M, D, V/B, L/P). Пример: ['O', 'M']"
+          },
+          "mobility": {
+            "type": ["integer", "null"],
+            "minimum": 0,
+            "maximum": 3,
+            "description": "Степень подвижности (0-3). 0 = неподвижен"
+          },
+          "existing_restorations": {
+            "type": ["string", "null"],
+            "description": "Существующие реставрации/конструкции ДО этого визита. Примеры: 'композитная реставрация', 'металлокерамическая коронка', 'штифт'"
+          },
+          "treatment_performed": {
+            "type": ["string", "null"],
+            "description": "Лечение, выполненное на этом визите по этому зубу. Примеры: 'препарирование, пломбирование Filtek Z250', 'удаление с разъединением корней, кюретаж лунки'"
+          },
+          "endo_details": {
+            "type": ["object", "null"],
+            "description": "Детали эндодонтического лечения (если проводилось)",
+            "properties": {
+              "canals_found": {"type": ["integer", "null"]},
+              "working_lengths": {
+                "type": ["array", "null"],
+                "items": {"type": "number"},
+                "description": "Рабочие длины каналов в мм"
+              },
+              "irrigation_solution": {"type": ["string", "null"], "description": "Пример: 'гипохлорит натрия 3%'"},
+              "obturation_method": {"type": ["string", "null"], "description": "Пример: 'латеральная конденсация'"},
+              "sealer": {"type": ["string", "null"], "description": "Пример: 'AH Plus'"},
+              "temporary_restoration": {"type": ["string", "null"], "description": "Пример: 'Coltosol'"}
+            },
+            "additionalProperties": false
+          },
+          "materials": {
+            "type": ["array", "null"],
+            "items": {"type": "string"},
+            "description": "Материалы, использованные при лечении. Пример: ['гуттаперча', 'AH Plus']"
+          },
+          "anesthesia": {
+            "type": ["string", "null"],
+            "description": "Анестезия для этого зуба. Пример: 'инфильтрационная Ultracain D-S 1.7ml'"
+          },
+          "notes": {
+            "type": ["string", "null"],
+            "description": "Дополнительные заметки"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "diagnosis_summary": {
+      "type": ["string", "null"],
+      "description": "Общий диагноз. Пример: 'К04.5 хронический периодонтит 2.6 зуба в стадии обострения. К00.01 частичная адентия нижней челюсти слева'"
+    },
+    "treatment_plan": {
+      "type": ["array", "null"],
+      "description": "План лечения — этапы в порядке выполнения",
+      "items": {
+        "type": "object",
+        "required": ["description"],
+        "properties": {
+          "step": {"type": ["integer", "null"], "description": "Порядковый номер этапа"},
+          "description": {"type": "string", "description": "Описание этапа"},
+          "teeth_involved": {
+            "type": ["array", "null"],
+            "items": {"type": "integer"},
+            "description": "FDI-номера зубов"
+          },
+          "category": {
+            "type": ["string", "null"],
+            "enum": ["hygiene", "therapy", "endodontics", "surgery", "prosthetics", "implantation", "orthodontics", "other", null]
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "treatment_performed_summary": {
+      "type": ["string", "null"],
+      "description": "Общее описание выполненного лечения на этом визите. Пример: 'Под инфильтрационной анестезией проведена сепарация круговой связки 2.6 зуба, зуб удалён, кюретаж лунки, гемостаз'"
+    },
+    "recommendations": {
+      "type": ["string", "null"],
+      "description": "Рекомендации пациенту. Пример: '4-5 дней без физических нагрузок, бань и бассейнов, 2 часа не есть'"
+    },
+    "prescriptions": {
+      "type": ["array", "null"],
+      "description": "Назначения (медикаменты)",
+      "items": {
+        "type": "object",
+        "properties": {
+          "drug": {"type": "string", "description": "Название. Пример: 'Найз'"},
+          "dosage": {"type": ["string", "null"], "description": "Дозировка. Пример: '1 таблетка'"},
+          "frequency": {"type": ["string", "null"], "description": "Частота. Пример: 'при болях'"},
+          "duration": {"type": ["string", "null"], "description": "Длительность. Пример: '5 дней'"}
+        },
+        "required": ["drug"],
+        "additionalProperties": false
+      }
+    },
+    "next_visit": {
+      "type": ["string", "null"],
+      "description": "Дата/описание следующего визита. Пример: 'через 7 дней', '25.01.2025'"
+    }
+  },
+  "required": ["teeth"],
+  "additionalProperties": false
+}

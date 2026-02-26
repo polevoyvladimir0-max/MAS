@@ -103,13 +103,60 @@
     </div>
 
     <div class="section">
-        <div class="section-title">Жалоба</div>
-        {% if draft.get("chief_complaint") %}
+        <div class="section-title">Жалобы</div>
+        {% if draft.get("complaints") %}
+        <p>{{ draft.complaints }}</p>
+        {% elif draft.get("chief_complaint") %}
         <p>{{ draft.chief_complaint }}</p>
         {% else %}
-        <p class="no-data">Не указана</p>
+        <p class="no-data">Не указаны</p>
         {% endif %}
     </div>
+
+    {% if draft.get("general_condition") %}
+    <div class="section">
+        <div class="section-title">Общее состояние</div>
+        <p>{{ draft.general_condition }}</p>
+    </div>
+    {% endif %}
+
+    {% if draft.get("life_anamnesis") %}
+    <div class="section">
+        <div class="section-title">Анамнез жизни</div>
+        <p>{{ draft.life_anamnesis }}</p>
+    </div>
+    {% endif %}
+
+    {% if draft.get("allergy_anamnesis") %}
+    <div class="section">
+        <div class="section-title">Аллергоанамнез</div>
+        <p>{{ draft.allergy_anamnesis }}</p>
+    </div>
+    {% endif %}
+
+    {% if draft.get("disease_anamnesis") %}
+    <div class="section">
+        <div class="section-title">Анамнез заболевания</div>
+        <p>{{ draft.disease_anamnesis }}</p>
+    </div>
+    {% endif %}
+
+    {% if draft.get("status_localis") %}
+    <div class="section">
+        <div class="section-title">Status localis</div>
+        {% if draft.status_localis.get("mucosa") %}<p><strong>Слизистая:</strong> {{ draft.status_localis.mucosa }}</p>{% endif %}
+        {% if draft.status_localis.get("periodontal_status") %}<p><strong>Пародонт:</strong> {{ draft.status_localis.periodontal_status }}</p>{% endif %}
+        {% if draft.status_localis.get("occlusion") %}<p><strong>Прикус:</strong> {{ draft.status_localis.occlusion }}</p>{% endif %}
+        {% if draft.status_localis.get("other") %}<p><strong>Прочее:</strong> {{ draft.status_localis.other }}</p>{% endif %}
+    </div>
+    {% endif %}
+
+    {% if draft.get("diagnosis_summary") %}
+    <div class="section">
+        <div class="section-title">Диагноз</div>
+        <p>{{ draft.diagnosis_summary }}</p>
+    </div>
+    {% endif %}
 
     {% if draft.get("teeth") %}
     <div class="section">
@@ -117,24 +164,73 @@
         {% for tooth in draft.teeth %}
         <div class="tooth-card">
             <div class="tooth-number">Зуб {{ tooth.get("fdi_number", "?") | fdi_display }} (FDI)</div>
+            {% if tooth.get("status") %}<p><strong>Статус:</strong> {{ tooth.status }}</p>{% endif %}
+            {% if tooth.get("condition") %}<p><strong>Состояние:</strong> {{ tooth.condition }}</p>{% endif %}
             <p><strong>Диагноз:</strong> {{ tooth.get("diagnosis", "Не указан") }}</p>
             {% if tooth.get("surfaces_involved") %}
             <p><strong>Поверхности:</strong> {{ tooth.surfaces_involved | join(", ") }}</p>
             {% endif %}
+            {% if tooth.get("mobility") is not none %}<p><strong>Подвижность:</strong> {{ tooth.mobility }}</p>{% endif %}
+            {% if tooth.get("existing_restorations") %}<p><strong>Реставрации:</strong> {{ tooth.existing_restorations }}</p>{% endif %}
+            {% if tooth.get("treatment_performed") %}<p><strong>Лечение:</strong> {{ tooth.treatment_performed }}</p>{% endif %}
+            {% if tooth.get("anesthesia") %}<p><strong>Анестезия:</strong> {{ tooth.anesthesia }}</p>{% endif %}
             {% if tooth.get("endo_details") %}
             <p><strong>Эндо:</strong>
-                Каналов: {{ tooth.endo_details.get("canals_found", 0) }},
-                Ирригация: {{ "Да" if tooth.endo_details.get("irrigation_used") else "Нет" }}
+                {% if tooth.endo_details.get("canals_found") %}Каналов: {{ tooth.endo_details.canals_found }}{% endif %}
+                {% if tooth.endo_details.get("irrigation_solution") %}, Ирригация: {{ tooth.endo_details.irrigation_solution }}{% endif %}
+                {% if tooth.endo_details.get("obturation_method") %}, Обтурация: {{ tooth.endo_details.obturation_method }}{% endif %}
+                {% if tooth.endo_details.get("sealer") %}, Силер: {{ tooth.endo_details.sealer }}{% endif %}
+                {% if tooth.endo_details.get("temporary_restoration") %}, Врем. пломба: {{ tooth.endo_details.temporary_restoration }}{% endif %}
             </p>
-            {% if tooth.endo_details.get("irrigation_solutions") %}
-            <p><strong>Растворы:</strong> {{ tooth.endo_details.irrigation_solutions | join(", ") }}</p>
+            {% if tooth.endo_details.get("working_lengths") %}
+            <p><strong>Рабочие длины:</strong> {{ tooth.endo_details.working_lengths | join(", ") }} мм</p>
             {% endif %}
             {% endif %}
             {% if tooth.get("materials") %}
             <p><strong>Материалы:</strong> {{ tooth.materials | join(", ") }}</p>
             {% endif %}
+            {% if tooth.get("notes") %}<p><strong>Заметки:</strong> {{ tooth.notes }}</p>{% endif %}
         </div>
         {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if draft.get("treatment_plan") %}
+    <div class="section">
+        <div class="section-title">План лечения</div>
+        <ol>{% for s in draft.treatment_plan %}
+            <li>{{ s.description }}{% if s.get("teeth_involved") %} (зубы: {% for f in s.teeth_involved %}{{ f | fdi_display }}{% if not loop.last %}, {% endif %}{% endfor %}){% endif %}</li>
+        {% endfor %}</ol>
+    </div>
+    {% endif %}
+
+    {% if draft.get("treatment_performed_summary") %}
+    <div class="section">
+        <div class="section-title">Выполненное лечение</div>
+        <p>{{ draft.treatment_performed_summary }}</p>
+    </div>
+    {% endif %}
+
+    {% if draft.get("recommendations") %}
+    <div class="section">
+        <div class="section-title">Рекомендации</div>
+        <p>{{ draft.recommendations }}</p>
+    </div>
+    {% endif %}
+
+    {% if draft.get("prescriptions") %}
+    <div class="section">
+        <div class="section-title">Назначения</div>
+        <ul>{% for rx in draft.prescriptions %}
+            <li>{{ rx.drug }}{% if rx.get("dosage") %} &mdash; {{ rx.dosage }}{% endif %}{% if rx.get("frequency") %}, {{ rx.frequency }}{% endif %}{% if rx.get("duration") %}, {{ rx.duration }}{% endif %}</li>
+        {% endfor %}</ul>
+    </div>
+    {% endif %}
+
+    {% if draft.get("next_visit") %}
+    <div class="section">
+        <div class="section-title">Следующий визит</div>
+        <p>{{ draft.next_visit }}</p>
     </div>
     {% endif %}
 
