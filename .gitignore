@@ -43,3 +43,16 @@ postgres_data/
 redis_data/
 minio_data/
 .claude/
+
+# Models (large GGUF files)
+models/
+**/*.gguf
+
+# Local runtime artifacts
+e2e_result*.json
+llm_test_result*.json
+last_encounter_id.txt
+last_job_id.txt
+test_audio_transcript.json
+nul
+scripts/asr_smoke.py
