@@ -116,12 +116,12 @@ class TestPDFGenerator:
         assert "проверьте диагноз" in html
 
     def test_render_html_missing_complaint_shows_default(self):
-        """Missing chief_complaint shows 'Не указана'."""
+        """Missing complaints shows 'Не указаны'."""
         clinic, patient, doctor, encounter, note = _make_mock_objects()
         note.draft_json = {"teeth": []}
         gen = PDFGenerator()
         html = gen.render_html(note, encounter, patient, doctor, clinic)
-        assert "Не указана" in html
+        assert "Не указаны" in html
 
     def test_render_html_none_draft_json(self):
         """None draft_json doesn't crash rendering."""
@@ -130,7 +130,7 @@ class TestPDFGenerator:
         note.validation_warnings = None
         gen = PDFGenerator()
         html = gen.render_html(note, encounter, patient, doctor, clinic)
-        assert "Не указана" in html
+        assert "Не указаны" in html
 
     def test_format_date_filter(self):
         """format_date filter produces DD.MM.YYYY format."""

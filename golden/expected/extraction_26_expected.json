@@ -1,0 +1,22 @@
+{
+  "_comment": "Extraction of tooth 2.6 with prescriptions and recommendations",
+  "required_fields": {
+    "complaints": true,
+    "teeth": true,
+    "recommendations": true,
+    "prescriptions": true,
+    "next_visit": true
+  },
+  "expected_fdi_set": [26],
+  "expected_missing_teeth": [],
+  "min_teeth_count": 1,
+  "complaints_contains": ["боль"],
+  "status_localis_present": false,
+  "treatment_plan_min_steps": 1,
+  "diagnosis_fields_expected": {
+    "26": "периодонтит"
+  },
+  "treatment_performed_present": true,
+  "prescriptions_min_count": 1,
+  "next_visit_present": true
+}

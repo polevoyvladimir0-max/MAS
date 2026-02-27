@@ -1,0 +1,19 @@
+{
+  "_comment": "Consultation: partial adentia, prosthetic plan. Expected FDI: 16,17,25,27,28,35,37,38",
+  "required_fields": {
+    "complaints": true,
+    "teeth": true
+  },
+  "expected_fdi_set": [16, 17, 25, 27, 28, 35, 37, 38],
+  "expected_missing_teeth": [35, 37],
+  "min_teeth_count": 8,
+  "complaints_contains": ["отсутствие зубов"],
+  "status_localis_present": true,
+  "treatment_plan_min_steps": 2,
+  "diagnosis_fields_expected": {
+    "28": "кариозн",
+    "38": "кариозн",
+    "35": "отсутствует",
+    "37": "отсутствует"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "_comment": "Endo treatment of tooth 3.6 — pulpitis, 3 canals, obturation",
+  "required_fields": {
+    "complaints": true,
+    "teeth": true
+  },
+  "expected_fdi_set": [36],
+  "expected_missing_teeth": [],
+  "min_teeth_count": 1,
+  "complaints_contains": ["боль", "3.6"],
+  "status_localis_present": false,
+  "treatment_plan_min_steps": 0,
+  "diagnosis_fields_expected": {
+    "36": "пульпит"
+  },
+  "endo_details_expected": {
+    "36": {
+      "min_canals": 3
+    }
+  },
+  "next_visit_present": true
+}
