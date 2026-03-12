@@ -1,483 +1,447 @@
-# Ubuntu Deployment Runbook — RTX 5060 16 GB
+# MAS Ubuntu Runbook — RTX 5060 Ti + NVMe
 
-Transfer the MAS (Voice-First Dental Agent) project from Windows dev to a dedicated
-Ubuntu GPU server with NVIDIA RTX 5060 (16 GB VRAM).
-
-**Target**: fully autonomous pipeline — ASR (faster-whisper) + LLM (Qwen2.5-7B Q4_K_M)
-running entirely on the local GPU with no cloud dependencies.
+**Дата**: 2026-03-03  
+**Статус**: E2E smoke ✅ (stub providers), GPU inference — следующий шаг
 
 ---
 
-## D1. System packages
+## Инфраструктура
 
-```bash
-# 1. Update system
-sudo apt update && sudo apt upgrade -y
+### Диск
+- NVMe (931 GB): `/dev/nvme0n1p1` UUID=`b1685350-6de4-4b19-bdd3-48d02b68cd9c`
+- Монтируется как `/mnt/data` через `/etc/fstab` (nofail)
+- Все данные (repo, docker volumes, модели, HF cache) — на NVMe
 
-# 2. Core build tools
-sudo apt install -y build-essential git curl wget \
-    python3.11 python3.11-venv python3.11-dev \
-    ffmpeg libpq-dev pkg-config \
-    docker.io docker-compose-plugin
+Проверка: `df -h /mnt/data`
 
-# 3. NVIDIA driver (550+ recommended for RTX 5060)
-#    Check if already installed:
-nvidia-smi
-#    If not:
-sudo apt install -y nvidia-driver-550
-sudo reboot
+### Docker
+- Установлен через apt (docker-ce 29.2.1, compose v5.1.0)
+- data-root: `/mnt/data/docker` (`/etc/docker/daemon.json`)
+- Пользователь `vladimir` в группе `docker`
 
-# 4. NVIDIA Container Toolkit (for GPU-in-Docker, optional)
-curl -fsSL https://nvidia.github.io/libnvidia-container/gpgkey \
-  | sudo gpg --dearmor -o /usr/share/keyrings/nvidia-container-toolkit-keyring.gpg
-curl -s -L https://nvidia.github.io/libnvidia-container/stable/deb/nvidia-container-toolkit.list \
-  | sed 's#deb https://#deb [signed-by=/usr/share/keyrings/nvidia-container-toolkit-keyring.gpg] https://#g' \
-  | sudo tee /etc/apt/sources.list.d/nvidia-container-toolkit.list
-sudo apt update && sudo apt install -y nvidia-container-toolkit
-sudo nvidia-ctk runtime configure --runtime=docker
-sudo systemctl restart docker
-
-# 5. Docker user permissions
-sudo usermod -aG docker $USER
-newgrp docker
-
-# 6. Verify
-nvidia-smi          # GPU visible, driver loaded
-docker info          # Docker running
-python3.11 --version # 3.11.x
-ffmpeg -version      # ffmpeg available
+### Структура директорий на NVMe
+```
+/mnt/data/
+├── MAS/          # репозиторий
+│   ├── .venv/    # Python 3.12 virtualenv
+│   └── tmp/      # E2E артефакты (в .gitignore)
+├── docker/       # Docker data-root (volumes, images)
+├── models/       # GGUF и другие модельные файлы
+└── hf/           # HuggingFace cache (HF_HOME)
 ```
 
 ---
 
-## D2. Clone & install
+## Запуск инфраструктуры
 
 ```bash
-# 1. Clone repository
-cd ~
-git clone <REPO_URL> MAS
-cd MAS
+cd /mnt/data/MAS/infrastructure
+sudo docker compose up -d postgres redis minio
+sudo docker compose up minio-init   # создать бакеты (однократно)
+```
 
-# 2. Create virtualenv
-python3.11 -m venv .venv
-source .venv/bin/activate
+Проверка:
+```bash
+sudo docker ps
+curl -s http://localhost:9001/minio/health/live
+sudo docker exec dental_redis redis-cli ping
+```
 
-# 3. Install backend
-pip install -e "backend/"
-pip install -e "backend/[dev]"
+Порты: postgres→5433, redis→6380, minio API→9001, minio console→9002
 
-# 4. Install workers with AI deps
-#    IMPORTANT: install llama-cpp-python with CUDA support FIRST
-CMAKE_ARGS="-DGGML_CUDA=on" pip install llama-cpp-python --no-cache-dir --force-reinstall
-pip install -e "workers/[ai]"
-pip install -e "workers/[dev]"
+---
 
-# 5. Verify CUDA in llama-cpp-python
+## Запуск backend
+
+```bash
+source /mnt/data/MAS/.venv/bin/activate
+export DATABASE_URL="postgresql+asyncpg://dental:dental_secret@localhost:5433/dental_agent"
+export CELERY_BROKER_URL="redis://localhost:6380/0"
+export CELERY_RESULT_BACKEND="redis://localhost:6380/1"
+export MINIO_ENDPOINT="http://localhost:9001"
+export MINIO_ACCESS_KEY="minioadmin"
+export MINIO_SECRET_KEY="minioadmin123"
+
+PYTHONPATH="/mnt/data/MAS/backend:/mnt/data/MAS" \
+  python -m uvicorn app.main:app \
+    --host 127.0.0.1 --port 8000 \
+    --app-dir /mnt/data/MAS/backend
+```
+
+Health check: `curl http://localhost:8000/api/v1/health`
+
+---
+
+## Запуск Celery worker
+
+### Stub (без GPU, для тестов)
+```bash
+source /mnt/data/MAS/.venv/bin/activate
+export DATABASE_URL="postgresql+asyncpg://dental:dental_secret@localhost:5433/dental_agent"
+export CELERY_BROKER_URL="redis://localhost:6380/0"
+export CELERY_RESULT_BACKEND="redis://localhost:6380/1"
+export MINIO_ENDPOINT="http://localhost:9001"
+export MINIO_ACCESS_KEY="minioadmin"
+export MINIO_SECRET_KEY="minioadmin123"
+export MINIO_BUCKET_AUDIO="audio"
+export MINIO_USE_SSL="false"
+export ASR_PROVIDER="stub"
+export LLM_PROVIDER="stub"
+export VAD_ENABLED="false"
+
+PYTHONPATH="/mnt/data/MAS/backend:/mnt/data/MAS" \
+  python -m celery -A workers.celery_app worker \
+    --loglevel=info --pool=solo
+```
+
+### GPU (faster-whisper + llama-cpp CUDA)
+```bash
+# Дополнительно к env выше:
+export ASR_PROVIDER="faster_whisper"
+export WHISPER_MODEL_SIZE="small"
+export WHISPER_DEVICE="cuda"
+export WHISPER_COMPUTE_TYPE="float16"
+export WHISPER_LANGUAGE="ru"
+export HF_HOME="/mnt/data/hf"
+
+export LLM_PROVIDER="llama_cpp"
+export LLM_MODEL_PATH="/mnt/data/models/llm/qwen2.5-7b-instruct-q4_k_m-00001-of-00002.gguf"
+export LLM_N_GPU_LAYERS=999
+export LLM_N_CTX=8192
+export LLM_MAX_TOKENS=4096
+export LLM_TEMPERATURE=0.0
+export LLM_N_THREADS=8
+```
+
+**ВАЖНО**: Для llama-cpp-python с CUDA нужен rebuild с `-DGGML_CUDA=on`:
+```bash
+CMAKE_ARGS="-DGGML_CUDA=on" pip install --force-reinstall --no-cache-dir llama-cpp-python
+```
+После установки CUDA toolkit (nvcc) или через prebuilt wheel.
+
+---
+
+## Первоначальная настройка (однократно)
+
+```bash
+# Миграции
+source /mnt/data/MAS/.venv/bin/activate
+cd /mnt/data/MAS/backend
+export DATABASE_URL="postgresql+asyncpg://dental:dental_secret@localhost:5433/dental_agent"
+PYTHONPATH="/mnt/data/MAS/backend:/mnt/data/MAS" python -m alembic upgrade head
+
+# Seed демо-данных
+PYTHONPATH="/mnt/data/MAS/backend:/mnt/data/MAS" python -m app.db.seed
+```
+
+---
+
+## E2E Smoke test (stub)
+
+```bash
+# 1. Получить doctor_id
 python3 -c "
-from llama_cpp import Llama
-print('llama-cpp-python imported OK')
+import psycopg2
+conn = psycopg2.connect('postgresql://dental:dental_secret@localhost:5433/dental_agent')
+cur = conn.cursor()
+cur.execute(\"SELECT id FROM users WHERE role='doctor' LIMIT 1\")
+print(cur.fetchone()[0])
+conn.close()
 "
 
-# 6. Install capture-agent (optional on server)
-# pip install -e "capture-agent/"
-```
+# 2. Создать encounter
+curl -s -X POST http://localhost:8000/api/v1/encounters/ \
+  -H "Content-Type: application/json" \
+  -d '{"doctor_id": "<DOCTOR_ID>"}'
 
-### Troubleshooting: llama-cpp-python CUDA build
+# 3. Установить статус processing
+python3 -c "
+import psycopg2
+conn = psycopg2.connect('postgresql://dental:dental_secret@localhost:5433/dental_agent')
+cur = conn.cursor()
+cur.execute(\"UPDATE encounters SET status='processing' WHERE id='<ENCOUNTER_ID>'\")
+conn.commit()
+conn.close()
+"
 
-If `CMAKE_ARGS="-DGGML_CUDA=on"` fails:
+# 4. Создать тестовое аудио
+ffmpeg -f lavfi -i 'sine=frequency=440:duration=3' -ar 16000 -ac 1 /tmp/test_audio.wav -y
 
-```bash
-# Ensure CUDA toolkit is installed
-sudo apt install -y nvidia-cuda-toolkit
-# or install CUDA from NVIDIA repo (12.x):
-# https://developer.nvidia.com/cuda-downloads
+# 5. Загрузить через capture API
+curl -s -X POST http://localhost:8000/api/v1/capture/upload \
+  -H "x-capture-key: dev-secret-key" \
+  -F "encounter_id=<ENCOUNTER_ID>" \
+  -F "file=@/tmp/test_audio.wav;type=application/octet-stream"
 
-# Verify nvcc
-nvcc --version
+# 6. Дождаться pipeline done (статус job)
+curl -s http://localhost:8000/api/v1/pipeline/<JOB_ID>
 
-# Retry
-CMAKE_ARGS="-DGGML_CUDA=on" \
-CUDACXX=/usr/local/cuda/bin/nvcc \
-pip install llama-cpp-python --no-cache-dir --force-reinstall
-```
-
----
-
-## D3. Download models
-
-```bash
-cd ~/MAS
-source .venv/bin/activate
-
-# Install huggingface-cli
-pip install huggingface-hub
-
-# Download all models (Whisper + LLM + VAD)
-bash scripts/download_models.sh all
-
-# Verify
-ls -lh models/llm/qwen2.5-7b-instruct-q4_k_m.gguf   # ~4.68 GB
-ls    models/whisper/medium/                           # model.bin + config + etc.
-```
-
-### Manual download (if script fails)
-
-```bash
-mkdir -p models/llm models/whisper
-
-# LLM — Qwen2.5-7B-Instruct Q4_K_M
-huggingface-cli download Qwen/Qwen2.5-7B-Instruct-GGUF \
-    qwen2.5-7b-instruct-q4_k_m.gguf \
-    --local-dir models/llm \
-    --local-dir-use-symlinks False
-
-# Whisper — faster-whisper medium
-huggingface-cli download Systran/faster-whisper-medium \
-    --local-dir models/whisper/medium \
-    --local-dir-use-symlinks False
+# 7. Получить результат
+curl -s http://localhost:8000/api/v1/notes/<ENCOUNTER_ID>
 ```
 
 ---
 
-## D4. Docker infra (Postgres + Redis + MinIO)
+## 2-Stage LLM Pipeline (Extractor + Validator)
+
+### Архитектура
+
+```
+ASR → [Stage 1] Extractor (transcript → draft_json)
+    → [Stage 2] Validator (draft_json + patient_profile → validation_flags)
+```
+
+**Stage 1** (Extractor) — всегда активен. Использует `LLM_PROVIDER` для извлечения структурированного JSON из транскрипта.
+
+**Stage 2** (Validator) — активируется через `ENABLE_VALIDATOR=1`. Состоит из двух подэтапов:
+1. **Hard rules** (`workers/validators/hard_rules.py`) — 19 детерминированных правил, работают всегда при `ENABLE_VALIDATOR=1`
+2. **LLM Validator** (`GemmaLLMProvider.validate_clinical_json`) — LLM-проверка, если `LLM_PROVIDER=gemma`
+
+### Запуск в Gemma-режиме (2-stage pipeline)
 
 ```bash
-cd ~/MAS
+# 1. Скачать Gemma 3 4B-IT GGUF
+python3 -c "
+from huggingface_hub import hf_hub_download
+hf_hub_download(
+    'bartowski/gemma-3-4b-it-GGUF',
+    'gemma-3-4b-it-Q4_K_M.gguf',
+    local_dir='/mnt/data/models/llm'
+)
+"
 
-# Start infrastructure containers
-docker compose -f infrastructure/docker-compose.yml up -d
+# 2. Запустить Celery worker с Gemma + 2-stage validation
+source /mnt/data/MAS/.venv/bin/activate
+export DATABASE_URL="postgresql+asyncpg://dental:dental_secret@localhost:5433/dental_agent"
+export CELERY_BROKER_URL="redis://localhost:6380/0"
+export CELERY_RESULT_BACKEND="redis://localhost:6380/1"
+export MINIO_ENDPOINT="http://localhost:9001"
+export MINIO_ACCESS_KEY="minioadmin"
+export MINIO_SECRET_KEY="minioadmin123"
+export MINIO_BUCKET_AUDIO="audio"
+export MINIO_USE_SSL="false"
+export VAD_ENABLED="false"
 
-# Wait for health
-docker compose -f infrastructure/docker-compose.yml ps
+export ASR_PROVIDER="stub"                             # или faster_whisper для реального ASR
+export LLM_PROVIDER="gemma"
+export LLM_MODEL_PATH="/mnt/data/models/llm/gemma-3-4b-it-Q4_K_M.gguf"
+export LLM_N_GPU_LAYERS=999                            # все слои на GPU (RTX 5060 Ti 16GB)
+export LLM_N_CTX=8192
+export LLM_MAX_TOKENS=4096
+export LLM_TEMPERATURE=0.1
+export LLM_N_THREADS=8
+export ENABLE_VALIDATOR=1                              # включить 2-stage validation
 
-# Expected:
-#   dental_postgres   healthy   0.0.0.0:5433->5432
-#   dental_redis      healthy   0.0.0.0:6380->6379
-#   dental_minio      healthy   0.0.0.0:9001->9000
-#   dental_minio_init exited(0)
-
-# Verify connectivity
-docker exec dental_postgres pg_isready -U dental -d dental_agent
-docker exec dental_redis redis-cli ping
-curl -s http://localhost:9001/minio/health/live && echo OK
+PYTHONPATH="/mnt/data/MAS/backend:/mnt/data/MAS" \
+  python -m celery -A workers.celery_app worker \
+    --loglevel=info --pool=solo
 ```
+
+### Проверка результата
+
+```bash
+# После pipeline done — в validation_warnings будут структурированные флаги
+curl -s http://localhost:8000/api/v1/notes/<ENCOUNTER_ID> | python3 -m json.tool | grep -A5 "validation_warnings"
+```
+
+Пример флага из hard rules:
+```json
+{
+  "severity": "CRITICAL",
+  "code": "allergy_anesthesia_conflict",
+  "message": "У пациента аллергия на 'лидокаин', но для зуб 36 назначена анестезия 'Лидокаин 2%'.",
+  "evidence": "allergy_anamnesis: лидокаин; anesthesia: Лидокаин 2%",
+  "suggestion": "Выберите анестетик из другой группы.",
+  "requires_confirmation": true,
+  "source": "hard_rule"
+}
+```
+
+### Hard Rules (19 правил)
+
+| Правило | Severity | Описание |
+|---|---|---|
+| `allergy_anesthesia_conflict` | CRITICAL | Анестетик при аллергии на него |
+| `allergy_antibiotic_conflict` | CRITICAL | Антибиотик при аллергии (по группам) |
+| `allergy_nsaid_conflict` | HIGH | НПВП при аллергии |
+| `allergy_latex_conflict` | HIGH | Коффердам при аллергии на латекс |
+| `anticoagulant_invasive_no_coag_check` | HIGH | Антикоагулянты + инвазия без МНО |
+| `nsaid_gastric_ulcer_conflict` | HIGH | НПВП при язве/гастрите |
+| `pregnancy_contraindicated_drug` | CRITICAL | Препараты при беременности |
+| `lactation_contraindicated_drug` | HIGH | Препараты при лактации |
+| `hypertension_vasoconstrictor` | MEDIUM | Адреналин при гипертонии |
+| `bisphosphonate_extraction_risk` | HIGH | Удаление при приёме бисфосфонатов |
+| `eugenol_in_pulpitis` | HIGH | Эвгенол при необратимом пульпите |
+| `anesthesia_missing_dose` | INFO | Анестезия без концентрации/объёма |
+| `prescription_missing_dosage` | MEDIUM | Препарат без дозировки |
+| `endo_missing_sealer` | INFO | Обтурация без силера |
+| `endo_missing_xray` | MEDIUM | Эндо без упоминания рентгена |
+| `temp_permanent_filling_conflict` | MEDIUM | Временная и постоянная пломба в один визит |
+| `treatment_on_missing_tooth` | HIGH | Лечение на отсутствующем зубе |
+| `duplicate_fdi` | MEDIUM | Дубликаты FDI в teeth[] |
+| `antibiotic_without_clear_indication` | MEDIUM | Антибиотик без показания |
 
 ---
 
-## D5. Backend + Celery services
+## ASR GPU Profiles & Benchmark
 
-### 5a. Environment file
+### Env-переменные для ASR
+
+| Переменная | Значения | Default |
+|---|---|---|
+| `WHISPER_MODEL_SIZE` | small \| medium \| large-v3 | medium |
+| `WHISPER_MODELS_DIR` | путь к директории с моделями | /mnt/data/models/whisper |
+| `WHISPER_DEVICE` | cuda \| cpu | auto (torch → cuda, fallback cpu) |
+| `WHISPER_COMPUTE_TYPE` | float16 \| int8 | auto (float16 for cuda, int8 for cpu) |
+
+### a) Prefetch medium на GPU
 
 ```bash
-cd ~/MAS/backend
-cp .env.example .env
+source /mnt/data/MAS/.venv/bin/activate
+python scripts/asr_prefetch.py --size medium --device cuda --compute float16 --download-root /mnt/data/models/whisper
+```
 
-# Edit .env for real GPU providers:
-cat > .env << 'EOF'
-DATABASE_URL=postgresql+asyncpg://dental:dental_secret@localhost:5433/dental_agent
-REDIS_URL=redis://localhost:6380/0
-CELERY_BROKER_URL=redis://localhost:6380/0
-CELERY_RESULT_BACKEND=redis://localhost:6380/1
-MINIO_ENDPOINT=http://localhost:9001
-MINIO_ACCESS_KEY=minioadmin
-MINIO_SECRET_KEY=minioadmin123
-CAPTURE_API_KEY=dev-secret-key
+### b) Prefetch large-v3 на GPU
 
-# ── Real AI Providers ──
-ASR_PROVIDER=faster_whisper
-LLM_PROVIDER=llama_cpp
-VAD_ENABLED=false
+```bash
+python scripts/asr_prefetch.py --size large-v3 --device cuda --compute float16 --download-root /mnt/data/models/whisper
+```
 
-# ── Whisper ASR ──
+### c) Benchmark на одном WAV
+
+```bash
+python scripts/asr_benchmark.py \
+  --input /path/to/test.wav \
+  --models small,medium,large-v3 \
+  --device cuda --compute float16 \
+  --download-root /mnt/data/models/whisper
+```
+
+Выход — таблица: `model_size | device | compute | audio_sec | wall_sec | RTF | txt_len | kw_hits`
+
+### d) Инженерная лестница моделей ASR
+
+Порядок внедрения: **сначала стабильность пайплайна, потом качество**.
+
+| Модель | VRAM (float16) | Русский язык | Когда использовать |
+|---|---|---|---|
+| **small** | ~1 GB | Быстрее, но хуже на медицинской терминологии | Отладка пайплайна, CPU fallback, ограниченная VRAM |
+| **medium** | ~3 GB | Рабочая лошадка для русского — хороший баланс скорости и качества | **Рекомендуемый дефолт** для production |
+| **large-v3** | ~6 GB | Максимум качества, лучшая терминология | Финальный бенчмарк, если VRAM позволяет |
+
+Рекомендуемый профиль по умолчанию:
+```
 WHISPER_MODEL_SIZE=medium
 WHISPER_DEVICE=cuda
 WHISPER_COMPUTE_TYPE=float16
-WHISPER_BEAM_SIZE=5
-WHISPER_LANGUAGE=ru
-WHISPER_MODELS_DIR=/home/$USER/MAS/models/whisper
-
-# ── LLM llama-cpp (GPU) ──
-LLM_MODEL_PATH=/home/$USER/MAS/models/llm/qwen2.5-7b-instruct-q4_k_m.gguf
-LLM_N_GPU_LAYERS=40
-LLM_N_CTX=8192
-LLM_MAX_TOKENS=4096
-LLM_TEMPERATURE=0.1
-LLM_N_THREADS=4
-LLM_SEED=42
-EOF
 ```
 
-> **NOTE**: Replace `$USER` with your actual username or use `envsubst`.
-> `LLM_N_GPU_LAYERS=40` offloads 40 transformer layers to VRAM. Qwen2.5-7B Q4_K_M
-> has 32 layers — `40` ensures full offload including embeddings. See D6 for tuning.
+### e) Конкуренция за VRAM: Whisper + Gemma LLM
 
-### 5b. Database migrations
+На RTX 5060 Ti (16 GB) Whisper и Gemma делят одну GPU. Ориентировочно:
+- Gemma 3 4B-IT Q4_K_M (LLM_N_GPU_LAYERS=999): ~3-4 GB VRAM
+- Whisper medium float16: ~3 GB VRAM
+- Итого: ~6-7 GB — помещается, но запас невелик
 
-```bash
-cd ~/MAS/backend
-source ../.venv/bin/activate
+При OOM или нестабильности — действовать по приоритету:
 
-# Run alembic migrations
-alembic upgrade head
+1. **Снизить `LLM_N_GPU_LAYERS`** (напр. 20-25) — частично перенести LLM на CPU, отдать VRAM Whisper
+2. **`WHISPER_COMPUTE_TYPE=int8`** — вдвое меньше VRAM для ASR
+3. **`WHISPER_MODEL_SIZE=small`** — ещё меньше VRAM (~1 GB)
+4. **`WHISPER_DEVICE=cpu`** — полный CPU fallback (медленнее, но гарантированно стабильно)
 
-# Verify tables
-docker exec dental_postgres psql -U dental -d dental_agent \
-    -c "\dt" | grep -c "public\."
-# Expected: 8 tables
-```
+> **Бенчмарк**: если large-v3 вызывает OOM при запуске `asr_benchmark.py` с несколькими моделями,
+> запускайте его отдельно: `--models large-v3` (после выгрузки предыдущей модели).
 
-### 5c. Seed admin user (first time only)
+### Удобный запуск worker
 
 ```bash
-docker exec dental_postgres psql -U dental -d dental_agent -c "
-INSERT INTO users (id, full_name, role, is_active, created_at)
-VALUES (
-    gen_random_uuid(),
-    'Dr. Admin',
-    'doctor',
-    true,
-    NOW()
-)
-ON CONFLICT DO NOTHING;
-"
-```
-
-### 5d. Start backend (FastAPI)
-
-```bash
-cd ~/MAS
-source .venv/bin/activate
-
-# Source environment
-set -a && source backend/.env && set +a
-
-# Start uvicorn
-PYTHONPATH=backend:workers uvicorn app.main:app \
-    --host 0.0.0.0 --port 8000 --reload &
-
-# Health check
-sleep 3
-curl -s http://localhost:8000/health | python3 -m json.tool
-# Expected: {"status": "ok", ...}
-```
-
-### 5e. Start Celery worker
-
-```bash
-cd ~/MAS
-source .venv/bin/activate
-set -a && source backend/.env && set +a
-
-# Start celery with real providers
-PYTHONPATH=backend:workers celery -A workers.celery_app worker \
-    --loglevel=info \
-    --concurrency=1 \
-    --pool=prefork \
-    --queues=celery &
-
-# NOTE: concurrency=1 for GPU workloads (ASR + LLM share VRAM)
+source /mnt/data/MAS/.venv/bin/activate
+source scripts/dev_worker_env.sh
+nohup python -m celery -A workers.celery_app worker --loglevel=info --pool=solo > /tmp/mas_worker.log 2>&1 &
 ```
 
 ---
 
-## D6. GPU config & tuning
+## GPU следующие шаги
 
-### VRAM budget (RTX 5060 — 16 GB)
+1. **Скачать Whisper small** (автоматически при первом запуске с `HF_HOME=/mnt/data/hf`):
+   ```bash
+   python -c "from faster_whisper import WhisperModel; WhisperModel('small', device='cuda', compute_type='float16', download_root='/mnt/data/hf')"
+   ```
 
-| Component               | VRAM (approx)  |
-|--------------------------|----------------|
-| Qwen2.5-7B Q4_K_M       | ~5.0 GB        |
-| faster-whisper medium    | ~1.5 GB        |
-| KV cache (n_ctx=8192)    | ~1.0 GB        |
-| CUDA overhead            | ~0.5 GB        |
-| **Total**                | **~8.0 GB**    |
-| **Free headroom**        | **~8.0 GB**    |
+2. **Скачать Gemma 3 4B-IT GGUF** (основная модель для 2-stage pipeline):
+   ```bash
+   python3 -c "
+   from huggingface_hub import hf_hub_download
+   hf_hub_download('bartowski/gemma-3-4b-it-GGUF', 'gemma-3-4b-it-Q4_K_M.gguf', local_dir='/mnt/data/models/llm')
+   "
+   ```
 
-### Recommended env vars
+3. **Скачать Qwen2.5-7B GGUF** (альтернативный экстрактор):
+   ```bash
+   python -c "
+   from huggingface_hub import hf_hub_download
+   for part in ['00001-of-00002', '00002-of-00002']:
+       hf_hub_download('Qwen/Qwen2.5-7B-Instruct-GGUF', f'qwen2.5-7b-instruct-q4_k_m-{part}.gguf', local_dir='/mnt/data/models/llm')
+   "
+   ```
 
-```bash
-# ── LLM — GPU Offload ──
-LLM_N_GPU_LAYERS=40    # All layers to GPU (Qwen2.5-7B has 32 layers)
-LLM_N_CTX=8192         # Context window: prompt (~2000-3000 tokens) + output (~4000)
-LLM_MAX_TOKENS=4096    # Max completion tokens — sufficient for 12-block clinical JSON
-LLM_TEMPERATURE=0.1    # Low temp for deterministic medical output
-LLM_N_THREADS=4        # CPU threads for non-GPU ops
-LLM_SEED=42            # Reproducibility
-
-# ── Whisper — GPU ──
-WHISPER_DEVICE=cuda
-WHISPER_COMPUTE_TYPE=float16   # float16 fastest on RTX 5060
-```
-
-### Why these values solve the CPU truncation issue
-
-On Windows CPU (Phase C results):
-- `n_ctx=4096`, `max_tokens=3072` → prompt ~2000 tokens → only ~1000 for output → **JSON truncated**
-- Inference speed: ~5-7 tokens/sec on CPU → 300 sec per case
-
-On Ubuntu GPU:
-- `n_ctx=8192`, `max_tokens=4096` → prompt ~3000 tokens → 4096 for output → **full JSON**
-- Inference speed: ~50-100 tokens/sec on RTX 5060 → ~30 sec per case
-
-### GPU memory monitoring
-
-```bash
-# Watch VRAM during inference
-watch -n 1 nvidia-smi
-
-# One-shot check
-nvidia-smi --query-gpu=memory.used,memory.free,memory.total \
-    --format=csv,noheader,nounits
-```
-
-### Tuning tips
-
-```bash
-# If VRAM is insufficient (OOM):
-#   1. Reduce n_ctx:
-LLM_N_CTX=4096
-
-#   2. Reduce GPU layers (partial offload):
-LLM_N_GPU_LAYERS=28    # Keep some layers on CPU
-
-#   3. Use Whisper small instead of medium:
-WHISPER_MODEL_SIZE=small
-
-# If output still truncated:
-#   Increase max_tokens (requires enough n_ctx headroom):
-LLM_MAX_TOKENS=6144
-LLM_N_CTX=10240
-```
+4. **Собрать llama-cpp-python с CUDA**:
+   ```bash
+   CMAKE_ARGS="-DGGML_CUDA=on" pip install --force-reinstall --no-cache-dir llama-cpp-python
+   ```
 
 ---
 
-## D7. Acceptance checklist
+## Критичные env-переменные
 
-Run these commands sequentially after setup. All must pass.
-
-### 7a. Unit tests (stub mode)
-
-```bash
-cd ~/MAS
-source .venv/bin/activate
-
-PYTHONPATH=backend:workers python -m pytest workers/tests/ -v --tb=short
-PYTHONPATH=backend python -m pytest backend/tests/ -v --tb=short
-# Expected: all pass (0 failures)
-```
-
-### 7b. GPU smoke test
-
-```bash
-cd ~/MAS
-source .venv/bin/activate
-set -a && source backend/.env && set +a
-
-# Test LLM loads with GPU layers
-python3 -c "
-import os
-os.environ['LLM_PROVIDER'] = 'llama_cpp'
-from workers.providers.llama_llm import _load_model
-m = _load_model()
-print('Model loaded OK, GPU layers active')
-"
-
-# Test Whisper loads with CUDA
-python3 -c "
-from faster_whisper import WhisperModel
-m = WhisperModel('medium', device='cuda', compute_type='float16')
-print('Whisper loaded OK on CUDA')
-"
-```
-
-### 7c. Golden dataset — real LLM
-
-```bash
-cd ~/MAS
-source .venv/bin/activate
-set -a && source backend/.env && set +a
-
-GOLDEN_REAL_LLM=1 \
-PYTHONPATH=backend:workers \
-python -m pytest workers/tests/test_golden_dataset.py::TestGoldenRealLLM -v --tb=short
-
-# Expected: 3/3 PASS (consult, extraction, endo)
-# Time: ~2-3 min total on GPU (vs 15+ min on CPU, all FAIL)
-```
-
-### 7d. Golden runner (standalone)
-
-```bash
-cd ~/MAS
-source .venv/bin/activate
-set -a && source backend/.env && set +a
-
-PYTHONPATH=backend:workers python scripts/golden_run.py
-
-# Expected:
-#   ============================================================
-#   GOLDEN DATASET SUMMARY
-#   ============================================================
-#     ✓ consult_real_transcript: PASS
-#     ✓ extraction_26_example: PASS
-#     ✓ endo_36_example: PASS
-#   ============================================================
-#   Total: 3  Passed: 3  Failed: 0  Skipped: 0  Errors: 0
-```
-
-### 7e. End-to-end pipeline (optional)
-
-```bash
-# Upload a real .m4a file through the API and verify the full chain:
-#   upload → process_audio → run_asr → extract_clinical_json → validate_rules
-
-# 1. Get user ID
-USER_ID=$(docker exec dental_postgres psql -U dental -d dental_agent -t -A \
-    -c "SELECT id FROM users WHERE role='doctor' LIMIT 1")
-
-# 2. Upload audio
-curl -s -X POST "http://localhost:8000/api/encounters/upload" \
-    -H "X-User-Id: $USER_ID" \
-    -F "audio_file=@test_audio.m4a;type=application/octet-stream" \
-    -F "patient_name=Test Patient" \
-    -F "encounter_type=consultation" | python3 -m json.tool
-
-# 3. Check job status (poll until completed)
-JOB_ID=<from response above>
-curl -s "http://localhost:8000/api/encounters/$JOB_ID" \
-    -H "X-User-Id: $USER_ID" | python3 -m json.tool
-
-# Expected: status = "completed", draft_json populated with 12-block clinical data
-```
-
-### Summary checklist
-
-| #  | Check                          | Command / Expected             | Status |
-|----|--------------------------------|--------------------------------|--------|
-| 1  | nvidia-smi shows RTX 5060      | `nvidia-smi`                   | [ ]    |
-| 2  | Docker containers healthy      | `docker compose ps`            | [ ]    |
-| 3  | Backend health OK              | `curl localhost:8000/health`   | [ ]    |
-| 4  | Unit tests pass (workers)      | `pytest workers/tests/`        | [ ]    |
-| 5  | Unit tests pass (backend)      | `pytest backend/tests/`        | [ ]    |
-| 6  | LLM loads with GPU layers      | smoke test script              | [ ]    |
-| 7  | Whisper loads on CUDA           | smoke test script              | [ ]    |
-| 8  | Golden RealLLM: 3/3 PASS       | `test_golden_dataset.py`       | [ ]    |
-| 9  | Golden runner: 3 PASS           | `scripts/golden_run.py`        | [ ]    |
-| 10 | E2E pipeline completes          | upload → completed             | [ ]    |
+| Переменная | Значение | Примечание |
+|---|---|---|
+| DATABASE_URL | postgresql+asyncpg://dental:dental_secret@localhost:5433/dental_agent | asyncpg для backend, psycopg2 для sync |
+| CELERY_BROKER_URL | redis://localhost:6380/0 | |
+| CELERY_RESULT_BACKEND | redis://localhost:6380/1 | |
+| MINIO_ENDPOINT | http://localhost:9001 | S3 API (не console) |
+| LLM_PROVIDER | stub / llama_cpp / gemma | `gemma` — Gemma 3 4B-IT, 2-stage support |
+| LLM_MODEL_PATH | /mnt/data/models/llm/gemma-3-4b-it-Q4_K_M.gguf | путь к GGUF |
+| LLM_N_CTX | 8192 | критично — без этого JSON обрывается |
+| LLM_MAX_TOKENS | 4096 | **обязательно ≥4096** для диалогов >5 мин (см. ниже) |
+| LLM_N_GPU_LAYERS | 999 | полная выгрузка на GPU |
+| LLM_TEMPERATURE | 0.1 | для детерминированной экстракции |
+| ENABLE_VALIDATOR | 0 / 1 | 1 = включить hard rules + LLM validator |
+| HF_HOME | /mnt/data/hf | все HF модели на NVMe |
 
 ---
 
-## Quick reference: environment variables
+## Известные проблемы и защиты (2026-03-05)
 
-| Variable               | Default                  | GPU value                                    |
-|-------------------------|--------------------------|----------------------------------------------|
-| `ASR_PROVIDER`          | `stub`                   | `faster_whisper`                             |
-| `LLM_PROVIDER`          | `stub`                   | `llama_cpp`                                  |
-| `WHISPER_DEVICE`        | `auto`                   | `cuda`                                       |
-| `WHISPER_COMPUTE_TYPE`  | `auto`                   | `float16`                                    |
-| `LLM_MODEL_PATH`       | `/app/models/llm/...`   | `/home/<user>/MAS/models/llm/...gguf`        |
-| `LLM_N_GPU_LAYERS`     | `-1` (auto)              | `40`                                         |
-| `LLM_N_CTX`            | `4096`                   | `8192`                                       |
-| `LLM_MAX_TOKENS`       | `2048`                   | `4096`                                       |
-| `LLM_TEMPERATURE`      | `0.1`                    | `0.1`                                        |
-| `LLM_N_THREADS`        | `4`                      | `4`                                          |
+### 1. validate_rules: NoneType crash (исправлено)
+
+**Симптом**: `TypeError: '>' not supported between instances of 'NoneType' and 'int'`
+в `validate_rules.py` при обработке `endo_details.canals_found`.
+
+**Причина**: LLM возвращает `"canals_found": null` — ключ есть, но значение None.
+`.get("canals_found", 0)` возвращает None (default срабатывает только при отсутствии ключа).
+
+**Защита**: все числовые сравнения через `(value or 0)`, все dict-поля через `isinstance(x, dict)`.
+Добавлены unit-тесты `test_endo_canals_found_none_no_crash` и `test_endo_details_non_dict_no_crash`.
+
+### 2. LLM JSON truncation (LLM_MAX_TOKENS)
+
+**Симптом**: `Unterminated string starting at...` на длинных транскриптах (>5000 символов).
+completion_tokens == LLM_MAX_TOKENS — модель не успела закрыть JSON.
+
+**Причина**: дефолт LLM_MAX_TOKENS=2048 недостаточен для диалогов 10+ мин.
+
+**Решение**: дефолт изменён на 4096 (в коде и env). Если повторяется — увеличить LLM_MAX_TOKENS.
+При truncation retry не запускается (бессмысленно с тем же лимитом), логируется явное сообщение.
+
+### 3. Postprocess: endo → tooth status correction
+
+**Симптом**: LLM ставит `status: "missing"` зубу с `endo_details` → ложный HIGH warning
+`endo_on_missing_tooth`.
+
+**Решение**: в `extract_json.py` добавлен postprocess `_postprocess_endo_status`:
+если у зуба есть `endo_details` (dict), а `status` = `missing`/`null`/`""` → status
+автоматически меняется на `"present"`, в `notes` добавляется метка `[auto: status corrected...]`.
+Это снижает ложные HIGH warnings.

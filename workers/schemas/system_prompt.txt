@@ -7,6 +7,26 @@ SOURCE OF TRUTH:
 - Do NOT invent data. If a field is not mentioned, set it to null.
 - Prefer to leave a field null rather than guess.
 
+TEMPORAL CONTRACT (строго соблюдай):
+- treatment_performed_summary = ТОЛЬКО действия, выполненные СЕГОДНЯ на текущем визите.
+- Если визит консультационный/осмотр без лечебных процедур → treatment_performed_summary = null.
+- Фразы "раньше", "в сентябре", "в январе", "тогда", "уже делали", "ранее ставили" → это анамнез.
+  Переноси их ТОЛЬКО в disease_anamnesis / life_anamnesis. ЗАПРЕЩЕНО помещать в treatment_performed_summary.
+- treatment_plan заполняй только если врач явно формулирует план ("следующий визит…", "сделаем…", "план…").
+  Если плана нет явно → treatment_plan = null.
+- Не додумывай: если нет прямого подтверждения в транскрипте → null.
+
+COMPLAINTS RULE:
+- Если пациент жалуется (привкус/боль/дискомфорт/жжение/чувствительность) → complaints обязан быть заполнен словами пациента.
+
+DIAGNOSIS RULE:
+- diagnosis_summary и ICD-коды — ТОЛЬКО если врач явно произнёс диагноз. Иначе null.
+
+EXAMPLE:
+"В сентябре сделали импланты… сейчас металлический привкус…"
+→ complaints: "металлический привкус", disease_anamnesis: "в сентябре установлены импланты"
+→ treatment_performed_summary: null, treatment_plan: null, diagnosis_summary: null
+
 RECORD STRUCTURE — fill each section ONLY if mentioned in the transcript:
 1. complaints — patient's chief complaints (pain, missing teeth, bleeding, aesthetics, etc.)
 2. general_condition — overall health status ("удовлетворительное", etc.)
@@ -27,9 +47,9 @@ RECORD STRUCTURE — fill each section ONLY if mentioned in the transcript:
    - treatment_performed: what was DONE to this tooth DURING this visit
    - endo_details: only if endodontic treatment was performed
    - materials, anesthesia, surfaces_involved, mobility (0-3 integer), notes
-8. diagnosis_summary — overall diagnosis text. If ICD-10 codes are explicitly stated in transcript
-   (e.g. "К04.5"), include them. Do NOT invent ICD codes if they are not spoken.
-   Per-tooth diagnosis goes into teeth[].diagnosis.
+8. diagnosis_summary — overall diagnosis text ONLY if doctor explicitly stated a diagnosis.
+   ICD-10 codes ONLY if explicitly spoken (e.g. "К04.5"). Do NOT invent ICD codes or diagnoses.
+   If no diagnosis was stated → diagnosis_summary = null.
 9. treatment_plan[] — planned steps with description, teeth_involved (FDI integers), category, timeframe
    - timeframe: when this step should happen ("в этот визит", "через 7 дней", "после приживления имплантатов")
    - If timeframe is not mentioned, set to null

@@ -49,6 +49,155 @@ def _load_system_prompt() -> str:
     return _CACHED_PROMPT
 
 
+def _postprocess_endo_status(parsed: dict, job_id: str | None = None, encounter_id: str | None = None) -> None:
+    """Fix LLM error: tooth with endo_details but status='missing'/null → set status='present'.
+
+    Modifies parsed dict in-place. Appends note to tooth['notes'] for traceability.
+    """
+    for tooth in parsed.get("teeth", []):
+        endo = tooth.get("endo_details")
+        if not isinstance(endo, dict) or not endo:
+            continue
+        status = tooth.get("status")
+        if status in (None, "", "missing"):
+            old_status = status
+            tooth["status"] = "present"
+            # Append traceability note (notes field is Optional[str] in schema)
+            note = f"[auto: status corrected from '{old_status}' to 'present' — endo_details present]"
+            existing = tooth.get("notes") or ""
+            tooth["notes"] = (existing + " " + note).strip() if existing else note
+            logger.info(
+                "[job=%s enc=%s] Postprocess: tooth %s status '%s' → 'present' (has endo_details)",
+                job_id, encounter_id, tooth.get("fdi_number", "?"), old_status,
+            )
+
+
+_VALID_FDI_RANGE = range(11, 49)  # FDI: 11-18, 21-28, 31-38, 41-48
+
+
+def _postprocess_invalid_fdi(
+    parsed: dict, job_id: str | None = None, encounter_id: str | None = None,
+) -> None:
+    """Remove teeth with invalid FDI numbers (e.g. 1-8 instead of 11-48).
+
+    Guards against LLM outputting sequential numbers instead of FDI notation.
+    Modifies parsed dict in-place.
+    """
+    teeth = parsed.get("teeth")
+    if not isinstance(teeth, list) or not teeth:
+        return
+    valid = []
+    dropped = []
+    for tooth in teeth:
+        fdi = tooth.get("fdi_number")
+        if isinstance(fdi, int) and fdi in _VALID_FDI_RANGE and fdi % 10 <= 8:
+            valid.append(tooth)
+        else:
+            dropped.append(fdi)
+    if dropped:
+        parsed["teeth"] = valid
+        logger.warning(
+            "[job=%s enc=%s] Postprocess: dropped %d teeth with invalid fdi_numbers: %s",
+            job_id, encounter_id, len(dropped), dropped,
+        )
+
+
+_SURGERY_MARKERS = ("сепарац", "кюрет", "элеватор", "щипц", "разрез", "лоскут", "ретракц", "шов")
+_REAL_SURGERY_MARKERS = ("удал", "экстракц")
+
+
+def _postprocess_surgery_hallucination(
+    parsed: dict, job_id: str | None = None, encounter_id: str | None = None,
+) -> None:
+    """Clear treatment_performed_summary if it contains surgery markers but no tooth has real surgery.
+
+    Guards against LLM hallucinating surgical procedures in consultation notes.
+    Modifies parsed dict in-place.
+    """
+    summary = parsed.get("treatment_performed_summary") or ""
+    if not summary:
+        return
+
+    summary_lower = summary.lower()
+    has_surgery_marker = any(m in summary_lower for m in _SURGERY_MARKERS)
+    if not has_surgery_marker:
+        return
+
+    # Check if any tooth actually has surgery/extraction evidence
+    for tooth in parsed.get("teeth", []):
+        tp = (tooth.get("treatment_performed") or "").lower()
+        if any(m in tp for m in _REAL_SURGERY_MARKERS):
+            return  # real surgery found — keep summary
+
+    # No per-tooth surgery evidence → clear hallucinated summary
+    parsed["treatment_performed_summary"] = None
+
+    # Add machine-readable flag in meta (survives MinIO save, dropped by Pydantic for DB)
+    meta = parsed.setdefault("meta", {})
+    flags = meta.setdefault("flags", [])
+    flags.append("possible_surgery_hallucination")
+    meta["notes"] = (
+        "auto: cleared treatment_performed_summary — "
+        "surgery markers without per-tooth procedures"
+    )
+
+    logger.info(
+        "[job=%s enc=%s] Postprocess: cleared hallucinated treatment_performed_summary "
+        "(markers: %s, no per-tooth surgery)",
+        job_id, encounter_id,
+        [m for m in _SURGERY_MARKERS if m in summary_lower],
+    )
+
+
+_TEMPORAL_MARKERS = (
+    "в сентябре", "в январе", "в феврале", "в марте", "в апреле", "в мае",
+    "в июне", "в июле", "в августе", "в октябре", "в ноябре", "в декабре",
+    "раньше", "ранее", "тогда", "уже делали", "уже ставили",
+    "надели коронки", "после этого",
+)
+
+
+def _postprocess_temporal_hallucination(
+    parsed: dict, job_id: str | None = None, encounter_id: str | None = None,
+) -> None:
+    """Clear treatment_performed_summary if it describes past events, not today's visit.
+
+    Fires when summary contains temporal/anamnesis markers AND no tooth has
+    a non-empty treatment_performed field (evidence of current-visit work).
+    """
+    summary = parsed.get("treatment_performed_summary") or ""
+    if not summary:
+        return
+
+    summary_lower = summary.lower()
+    matched = [m for m in _TEMPORAL_MARKERS if m in summary_lower]
+    if not matched:
+        return
+
+    # Check per-tooth evidence of current-visit procedures
+    for tooth in parsed.get("teeth", []):
+        tp = (tooth.get("treatment_performed") or "").strip()
+        if tp:
+            return  # real current-visit work found — keep summary
+
+    # No per-tooth treatment evidence → clear hallucinated summary
+    parsed["treatment_performed_summary"] = None
+
+    meta = parsed.setdefault("meta", {})
+    flags = meta.setdefault("flags", [])
+    flags.append("possible_temporal_hallucination")
+    meta["notes"] = (
+        "auto: cleared treatment_performed_summary — "
+        "past/anamnesis markers without per-tooth current procedures"
+    )
+
+    logger.info(
+        "[job=%s enc=%s] Postprocess: cleared temporal hallucination in "
+        "treatment_performed_summary (markers: %s, no per-tooth treatment)",
+        job_id, encounter_id, matched,
+    )
+
+
 @celery_app.task(bind=True, name="tasks.extract_clinical_json", max_retries=2, default_retry_delay=15)
 def task_extract_clinical_json(self, _prev_result: dict | None, job_id: str, note_id: str) -> dict:
     """Call LLM to extract structured JSON from transcript."""
@@ -125,6 +274,12 @@ def task_extract_clinical_json(self, _prev_result: dict | None, job_id: str, not
             llm_provider.extract_clinical_json(transcript_text, schema, system_prompt)
         )
 
+        # ── Postprocess ──────────────────────────────────────────────
+        _postprocess_invalid_fdi(result.parsed_json, job_id, encounter_id)
+        _postprocess_endo_status(result.parsed_json, job_id, encounter_id)
+        _postprocess_surgery_hallucination(result.parsed_json, job_id, encounter_id)
+        _postprocess_temporal_hallucination(result.parsed_json, job_id, encounter_id)
+
         # Validate output through DentalClinicalNote (falls back to legacy DraftJsonSchema)
         from app.schemas.clinical_note import DentalClinicalNote
         validated = DentalClinicalNote.model_validate(result.parsed_json)
@@ -154,6 +309,13 @@ def task_extract_clinical_json(self, _prev_result: dict | None, job_id: str, not
 
     except Exception as exc:
         update_job_error(session, job_id, "llm_extract", str(exc))
+        # Truncation errors: retry won't help (same limit → same truncation)
+        if "truncated" in str(exc).lower():
+            logger.error(
+                "[job=%s] LLM output truncation — retry skipped (increase LLM_MAX_TOKENS).",
+                job_id,
+            )
+            raise
         if self.request.retries < self.max_retries:
             raise self.retry(exc=exc)
         raise

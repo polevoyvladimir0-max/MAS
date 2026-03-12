@@ -90,6 +90,11 @@ def _load_model():
 class LlamaCppLLMProvider(LLMProvider):
     """Local GGUF LLM via llama-cpp-python with optional GPU offload."""
 
+    # Safety cap for extractor completion tokens.
+    # Prevents verbose 4B models from filling the entire LLM_MAX_TOKENS budget
+    # with repetitive output that truncates JSON.  Observed safe range: 800-1600.
+    SAFE_EXTRACT_MAX_TOKENS = 2500
+
     async def extract_clinical_json(
         self,
         transcript: str,
@@ -104,8 +109,15 @@ class LlamaCppLLMProvider(LLMProvider):
         model = _load_model()
 
         # Read inference params from env at call time
-        max_tokens = int(os.environ.get("LLM_MAX_TOKENS", "2048"))
+        configured_max_tokens = int(os.environ.get("LLM_MAX_TOKENS", "4096"))
+        max_tokens = min(configured_max_tokens, self.SAFE_EXTRACT_MAX_TOKENS)
         temperature = float(os.environ.get("LLM_TEMPERATURE", "0.1"))
+
+        if max_tokens < configured_max_tokens:
+            logger.info(
+                "LLM extract: configured_max_tokens=%d, effective_max_tokens=%d (safe_cap)",
+                configured_max_tokens, max_tokens,
+            )
 
         # Build prompt with schema context
         schema_str = json.dumps(schema, ensure_ascii=False, indent=2)
@@ -139,12 +151,28 @@ class LlamaCppLLMProvider(LLMProvider):
             prompt_tokens, completion_tokens, elapsed,
         )
 
-        # Parse JSON output
+        # Parse JSON output — distinguish truncation from garbage
         try:
             parsed = json.loads(raw_output)
         except json.JSONDecodeError as e:
-            logger.error("LLM output is not valid JSON: %s\nRaw: %s", e, raw_output[:500])
-            # Attempt to extract JSON from raw output
+            is_truncated = completion_tokens >= max_tokens
+            if is_truncated:
+                logger.error(
+                    "LLM output TRUNCATED: completion_tokens=%d >= LLM_MAX_TOKENS=%d, "
+                    "transcript_len=%d, parse_error=%s. Increase LLM_MAX_TOKENS.\nRaw tail: ...%s",
+                    completion_tokens, max_tokens, len(transcript), e, raw_output[-300:],
+                )
+                raise ValueError(
+                    f"LLM output truncated (completion_tokens={completion_tokens} >= "
+                    f"LLM_MAX_TOKENS={max_tokens}). Increase LLM_MAX_TOKENS. "
+                    f"transcript_len={len(transcript)}, parse_error={e}"
+                )
+            logger.error(
+                "LLM output parse error (not truncation): %s, "
+                "prompt_tokens=%d, completion_tokens=%d, transcript_len=%d\nRaw: %s",
+                e, prompt_tokens, completion_tokens, len(transcript), raw_output[:500],
+            )
+            # Attempt to extract JSON from raw output (garbage around valid JSON)
             parsed = _extract_json_fallback(raw_output)
 
         return LLMExtractionResult(

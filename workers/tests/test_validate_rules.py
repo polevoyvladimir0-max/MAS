@@ -179,6 +179,31 @@ class TestEndoRules:
         endo_warnings = [w for w in warnings if w["rule"] == "endo_requires_diagnosis"]
         assert len(endo_warnings) == 0
 
+    def test_endo_canals_found_none_no_crash(self):
+        """canals_found: null в JSON — не должно падать (regression: TypeError None > int)."""
+        draft = {"teeth": [{
+            "fdi_number": 26,
+            "diagnosis": "периодонтит",
+            "endo_details": {"canals_found": None, "irrigation_solution": "гипохлорит натрия"},
+        }]}
+        warnings = validate_clinical_rules(draft)
+        # canals_found is None → treated as 0 → no endo_requires_diagnosis warning
+        endo_warnings = [w for w in warnings if w["rule"] == "endo_requires_diagnosis"]
+        assert len(endo_warnings) == 0
+
+    def test_endo_details_non_dict_no_crash(self):
+        """endo_details: true / string — LLM мусор, не должно падать."""
+        for bad_endo in [True, "есть", 1, []]:
+            draft = {"teeth": [{
+                "fdi_number": 36,
+                "diagnosis": "кариес",
+                "endo_details": bad_endo,
+            }]}
+            warnings = validate_clinical_rules(draft)
+            # Should not crash; no endo-related warnings since endo is not a dict
+            endo_warnings = [w for w in warnings if w.get("rule", "").startswith("endo")]
+            assert len(endo_warnings) == 0, f"Unexpected endo warning for endo_details={bad_endo}"
+
     def test_irrigation_without_material(self):
         draft = {"teeth": [{
             "fdi_number": 36,
@@ -430,3 +455,158 @@ class TestICD10Validation:
         draft = {"teeth": [{"fdi_number": 36, "diagnosis": "К04.01 острый пульпит"}]}
         warnings = _validate_icd10_codes(draft)
         assert len(warnings) == 0
+
+
+# ── Extractor postprocess tests ──────────────────────────────────────────────
+
+from workers.tasks.extract_json import (
+    _postprocess_endo_status,
+    _postprocess_invalid_fdi,
+    _postprocess_surgery_hallucination,
+    _postprocess_temporal_hallucination,
+)
+
+
+class TestPostprocessInvalidFdi:
+    def test_drops_sequential_1_to_8(self):
+        """FDI 1-8 (sequential, not valid FDI) → dropped."""
+        parsed = {"teeth": [{"fdi_number": i} for i in range(1, 9)]}
+        _postprocess_invalid_fdi(parsed)
+        assert parsed["teeth"] == []
+
+    def test_keeps_valid_fdi(self):
+        parsed = {"teeth": [{"fdi_number": 26}, {"fdi_number": 31}, {"fdi_number": 47}]}
+        _postprocess_invalid_fdi(parsed)
+        assert len(parsed["teeth"]) == 3
+
+    def test_mixed_valid_and_invalid(self):
+        parsed = {"teeth": [{"fdi_number": 26}, {"fdi_number": 3}, {"fdi_number": 48}]}
+        _postprocess_invalid_fdi(parsed)
+        assert [t["fdi_number"] for t in parsed["teeth"]] == [26, 48]
+
+    def test_empty_teeth(self):
+        parsed = {"teeth": []}
+        _postprocess_invalid_fdi(parsed)
+        assert parsed["teeth"] == []
+
+
+class TestPostprocessEndoStatus:
+    def test_missing_with_endo_corrected(self):
+        parsed = {"teeth": [{"fdi_number": 26, "status": "missing", "endo_details": {"canals_found": 3}}]}
+        _postprocess_endo_status(parsed)
+        assert parsed["teeth"][0]["status"] == "present"
+        assert "auto: status corrected" in (parsed["teeth"][0].get("notes") or "")
+
+    def test_present_with_endo_unchanged(self):
+        parsed = {"teeth": [{"fdi_number": 26, "status": "present", "endo_details": {"canals_found": 3}}]}
+        _postprocess_endo_status(parsed)
+        assert parsed["teeth"][0]["status"] == "present"
+        assert parsed["teeth"][0].get("notes") is None
+
+    def test_no_endo_unchanged(self):
+        parsed = {"teeth": [{"fdi_number": 26, "status": "missing"}]}
+        _postprocess_endo_status(parsed)
+        assert parsed["teeth"][0]["status"] == "missing"
+
+
+class TestPostprocessSurgeryHallucination:
+    def test_surgery_markers_no_real_surgery_clears_summary(self):
+        """Summary с 'сепарация' но зубы без удаления → очистить + флаг."""
+        parsed = {
+            "treatment_performed_summary": (
+                "Под инфильтрационной анестезией проведена сепарация круговой связки "
+                "2.6 зуба, зуб удалён, кюретаж лунки, гемостаз."
+            ),
+            "teeth": [
+                {"fdi_number": 31, "status": "implant", "treatment_performed": "установка импланта"},
+                {"fdi_number": 32, "status": "implant", "treatment_performed": "установка импланта"},
+            ],
+        }
+        _postprocess_surgery_hallucination(parsed)
+        assert parsed["treatment_performed_summary"] is None
+        assert "possible_surgery_hallucination" in parsed["meta"]["flags"]
+
+    def test_surgery_markers_with_real_extraction_keeps_summary(self):
+        """Summary с 'кюретаж' И зуб с 'удаление' → НЕ очищать."""
+        parsed = {
+            "treatment_performed_summary": "Удаление зуба 2.6, кюретаж лунки, гемостаз.",
+            "teeth": [
+                {"fdi_number": 26, "status": "present", "treatment_performed": "удаление зуба"},
+            ],
+        }
+        _postprocess_surgery_hallucination(parsed)
+        assert parsed["treatment_performed_summary"] is not None
+        assert "meta" not in parsed
+
+    def test_no_surgery_markers_unchanged(self):
+        """Summary без хирургических маркеров → не трогать."""
+        parsed = {
+            "treatment_performed_summary": "Осмотр полости рта, рентген.",
+            "teeth": [{"fdi_number": 36}],
+        }
+        _postprocess_surgery_hallucination(parsed)
+        assert parsed["treatment_performed_summary"] == "Осмотр полости рта, рентген."
+
+    def test_empty_summary_unchanged(self):
+        parsed = {"treatment_performed_summary": None, "teeth": []}
+        _postprocess_surgery_hallucination(parsed)
+        assert parsed["treatment_performed_summary"] is None
+
+
+class TestPostprocessTemporalHallucination:
+    def test_temporal_markers_no_current_treatment_clears_summary(self):
+        """Summary describes past events, no per-tooth treatment → clear + flag."""
+        parsed = {
+            "treatment_performed_summary": (
+                "В сентябре установлены импланты, в январе надели коронки. "
+                "После этого пациентка заметила привкус."
+            ),
+            "teeth": [
+                {"fdi_number": 35, "status": "implant", "treatment_performed": None},
+                {"fdi_number": 36, "status": "implant", "treatment_performed": None},
+            ],
+        }
+        _postprocess_temporal_hallucination(parsed)
+        assert parsed["treatment_performed_summary"] is None
+        assert "possible_temporal_hallucination" in parsed["meta"]["flags"]
+
+    def test_temporal_markers_with_current_treatment_keeps_summary(self):
+        """Summary has temporal marker BUT a tooth has real treatment → keep."""
+        parsed = {
+            "treatment_performed_summary": (
+                "Ранее проводилось лечение. Сегодня выполнена пломбировка 3.6."
+            ),
+            "teeth": [
+                {"fdi_number": 36, "status": "present", "treatment_performed": "пломбировка"},
+            ],
+        }
+        _postprocess_temporal_hallucination(parsed)
+        assert parsed["treatment_performed_summary"] is not None
+        assert "meta" not in parsed
+
+    def test_null_summary_unchanged(self):
+        """Null summary → no-op."""
+        parsed = {"treatment_performed_summary": None, "teeth": []}
+        _postprocess_temporal_hallucination(parsed)
+        assert parsed["treatment_performed_summary"] is None
+        assert "meta" not in parsed
+
+
+class TestSafeExtractMaxTokens:
+    """Tests for LlamaCppLLMProvider.SAFE_EXTRACT_MAX_TOKENS cap."""
+
+    def test_effective_max_tokens_capped(self):
+        """configured=4096 → effective = SAFE_EXTRACT_MAX_TOKENS (2500)."""
+        from workers.providers.llama_llm import LlamaCppLLMProvider
+
+        configured = 4096
+        effective = min(configured, LlamaCppLLMProvider.SAFE_EXTRACT_MAX_TOKENS)
+        assert effective == 2500
+
+    def test_effective_max_tokens_respects_lower_value(self):
+        """configured=1200 (below safe cap) → effective = 1200."""
+        from workers.providers.llama_llm import LlamaCppLLMProvider
+
+        configured = 1200
+        effective = min(configured, LlamaCppLLMProvider.SAFE_EXTRACT_MAX_TOKENS)
+        assert effective == configured

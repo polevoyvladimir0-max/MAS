@@ -57,7 +57,11 @@ def _load_model():
     from faster_whisper import WhisperModel
 
     model_size = os.environ.get("WHISPER_MODEL_SIZE", "medium")
-    models_dir = os.environ.get("WHISPER_MODELS_DIR", "/app/models/whisper")
+    # Respect explicit env; otherwise prefer NVMe path, fall back to Docker path
+    models_dir = os.environ.get("WHISPER_MODELS_DIR") or (
+        "/mnt/data/models/whisper" if Path("/mnt/data/models/whisper").is_dir()
+        else "/app/models/whisper"
+    )
 
     device, compute_type = _detect_device_and_compute()
 
@@ -78,6 +82,7 @@ def _load_model():
         model_path,
         device=device,
         compute_type=compute_type,
+        download_root=models_dir,
     )
     elapsed = time.monotonic() - start
     logger.info("faster-whisper model loaded in %.1f sec", elapsed)

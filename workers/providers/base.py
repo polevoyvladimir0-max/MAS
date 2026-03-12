@@ -21,6 +21,14 @@ class LLMExtractionResult:
     completion_tokens: int = 0      # for monitoring
 
 
+@dataclass
+class LLMValidationResult:
+    flags: list[dict]               # list of ValidationFlag-compatible dicts
+    model_name: str                 # model identifier
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+
+
 class ASRProvider(ABC):
     @abstractmethod
     async def transcribe(self, audio_data: bytes, language: str = "ru") -> ASRResult:
@@ -38,3 +46,16 @@ class LLMProvider(ABC):
     ) -> LLMExtractionResult:
         """Extract structured clinical JSON from transcript."""
         ...
+
+    async def validate_clinical_json(
+        self,
+        draft_json: dict,
+        patient_profile: dict,
+        transcript: str,
+        system_prompt: str,
+    ) -> LLMValidationResult:
+        """LLM-based clinical validation. Default: no-op (returns empty flags).
+
+        Override in providers that support 2-stage pipeline (e.g. GemmaLLMProvider).
+        """
+        return LLMValidationResult(flags=[], model_name="noop")

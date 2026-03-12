@@ -36,5 +36,8 @@ def get_llm_provider() -> LLMProvider:
     elif provider_name == "gigachat":
         from workers.providers.gigachat_llm import GigaChatLLMProvider
         return GigaChatLLMProvider()
+    elif provider_name == "gemma":
+        from workers.providers.gemma_llm import GemmaLLMProvider
+        return GemmaLLMProvider()
     else:
         raise ValueError(f"Unknown LLM provider: {provider_name}")
