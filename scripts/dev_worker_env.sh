@@ -23,11 +23,11 @@ export WHISPER_MODELS_DIR="/mnt/data/models/whisper"
 export WHISPER_DEVICE="cuda"
 export WHISPER_COMPUTE_TYPE="float16"
 
-# ── LLM (Gemma 3 4B-IT via llama-cpp) ─────────────────────────────────────
+# ── LLM (Gemma 4 26B-A4B MoE via llama-cpp) ──────────────────────────────
 export LLM_PROVIDER="gemma"
-export LLM_MODEL_PATH="/mnt/data/models/llm/gemma-3-4b-it-Q4_K_M.gguf"
-export LLM_N_GPU_LAYERS="999"
-export LLM_N_CTX="16384"
+export LLM_MODEL_PATH="/mnt/data/models/llm/gemma-4-26B-A4B-it-Q4_K_M.gguf"
+export LLM_N_GPU_LAYERS="20"
+export LLM_N_CTX="10240"
 export LLM_MAX_TOKENS="4096"  # 2048 truncates JSON on long transcripts (>5000 chars)
 export LLM_TEMPERATURE="0"  # 0 = deterministic; 0.1 breaks JSON on long transcripts (dialog_v2)
 

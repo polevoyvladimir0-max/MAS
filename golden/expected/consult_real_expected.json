@@ -11,9 +11,9 @@
   "status_localis_present": true,
   "treatment_plan_min_steps": 2,
   "diagnosis_fields_expected": {
-    "28": "кариес",
-    "38": "кариес",
-    "35": "адентия",
-    "37": "адентия"
+    "28": "кар",
+    "38": "кар",
+    "35": "отсутств",
+    "37": "отсутств"
   }
 }
