@@ -91,9 +91,9 @@ class LlamaCppLLMProvider(LLMProvider):
     """Local GGUF LLM via llama-cpp-python with optional GPU offload."""
 
     # Safety cap for extractor completion tokens.
-    # Prevents verbose 4B models from filling the entire LLM_MAX_TOKENS budget
-    # with repetitive output that truncates JSON.  Observed safe range: 800-1600.
-    SAFE_EXTRACT_MAX_TOKENS = 2500
+    # Was 2500 for Gemma 3 4B (verbose, repetitive on long transcripts).
+    # Gemma 4 26B MoE is disciplined — 2500 truncates teeth[] on long surgical protocols.
+    SAFE_EXTRACT_MAX_TOKENS = 4096
 
     async def extract_clinical_json(
         self,
