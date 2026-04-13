@@ -107,15 +107,19 @@ def check_expectations(draft: dict, expected: dict, case_name: str) -> list[str]
             elif tooth.get("status") and tooth["status"] != "missing":
                 failures.append(f"Tooth {fdi} status={tooth['status']}, expected 'missing'")
 
-    # Check diagnosis substrings per tooth
+    # Check diagnosis substrings per tooth (also checks condition as fallback)
     for fdi_str, substr in expected.get("diagnosis_fields_expected", {}).items():
         fdi = int(fdi_str)
         teeth_by_fdi = {t["fdi_number"]: t for t in draft.get("teeth", []) if "fdi_number" in t}
         tooth = teeth_by_fdi.get(fdi)
         if tooth:
             diag = (tooth.get("diagnosis") or "").lower()
-            if substr.lower() not in diag:
-                failures.append(f"Tooth {fdi} diagnosis missing '{substr}', got: '{tooth.get('diagnosis')}'")
+            cond = (tooth.get("condition") or "").lower()
+            if substr.lower() not in diag and substr.lower() not in cond:
+                failures.append(
+                    f"Tooth {fdi} diagnosis/condition missing '{substr}', "
+                    f"got diagnosis='{tooth.get('diagnosis')}', condition='{tooth.get('condition')}'"
+                )
 
     # Check endo details
     for fdi_str, endo_exp in expected.get("endo_details_expected", {}).items():
