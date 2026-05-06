@@ -1,0 +1,762 @@
+[
+  {
+    "file": "1.1 терапия.pdf",
+    "patient_id": "Пациент_001",
+    "category": "therapy",
+    "teeth": 1,
+    "prescriptions": 0,
+    "diagnosis": null,
+    "output": "Пациент_001_therapy.json",
+    "status": "OK"
+  },
+  {
+    "file": "1.1 эндо терапия.pdf",
+    "patient_id": "Пациент_002",
+    "category": "therapy",
+    "teeth": 1,
+    "prescriptions": 0,
+    "diagnosis": "Основной: K04.0 Пульпит острый травматический 1.1 зуба",
+    "output": "Пациент_002_therapy.json",
+    "status": "OK"
+  },
+  {
+    "file": "1.5-4.5 терапия.pdf",
+    "patient_id": "Пациент_003",
+    "category": "therapy",
+    "teeth": 2,
+    "prescriptions": 0,
+    "diagnosis": "Основной: K02.1 Кариес дентина 1.5 зуба ( медиально и дистально-ко нтактная пове",
+    "output": "Пациент_003_therapy.json",
+    "status": "OK"
+  },
+  {
+    "file": "1.6-1.7 терапия.pdf",
+    "patient_id": "Пациент_004",
+    "category": "therapy",
+    "teeth": 2,
+    "prescriptions": 0,
+    "diagnosis": "Основной: K02.1 Кариес дентина 1.6 зуба ( дистально-окклюзионная поверхность)",
+    "output": "Пациент_004_therapy.json",
+    "status": "OK"
+  },
+  {
+    "file": "1.6-3.5 терапия.pdf",
+    "patient_id": "Пациент_005",
+    "category": "therapy",
+    "teeth": 2,
+    "prescriptions": 0,
+    "diagnosis": "Основной: K02.1 Кариес дентина 3.5 зуба ( дистально-ко нтактная поверхность) Со ",
+    "output": "Пациент_005_therapy.json",
+    "status": "OK"
+  },
+  {
+    "file": "2.1 терапия.pdf",
+    "patient_id": "Пациент_006",
+    "category": "therapy",
+    "teeth": 1,
+    "prescriptions": 0,
+    "diagnosis": null,
+    "output": "Пациент_006_therapy.json",
+    "status": "OK"
+  },
+  {
+    "file": "2.2-2.1 терапия.pdf",
+    "patient_id": "Пациент_007",
+    "category": "therapy",
+    "teeth": 2,
+    "prescriptions": 0,
+    "diagnosis": "Основной: K02.1 Кариес дентина 2.2-2.1 зубов ( вестибулярная поверхность при шее",
+    "output": "Пациент_007_therapy.json",
+    "status": "OK"
+  },
+  {
+    "file": "35 эндо терапия.pdf",
+    "patient_id": "Пациент_008",
+    "category": "therapy",
+    "teeth": 1,
+    "prescriptions": 0,
+    "diagnosis": "Основной: K04.0 Пульпит хронический фиброзный пульпит 3.5 зуба",
+    "output": "Пациент_008_therapy.json",
+    "status": "OK"
+  },
+  {
+    "file": "37 терапия.pdf",
+    "patient_id": "Пациент_009",
+    "category": "therapy",
+    "teeth": 1,
+    "prescriptions": 0,
+    "diagnosis": "Основной: K02.1 Кариес дентина 3.7 зуба ( медиально-окклюзионная поверхность)",
+    "output": "Пациент_009_therapy.json",
+    "status": "OK"
+  },
+  {
+    "file": "4.7 терапия.pdf",
+    "patient_id": "Пациент_010",
+    "category": "therapy",
+    "teeth": 1,
+    "prescriptions": 0,
+    "diagnosis": "Основной: K02.1 Кариес дентина 4.7 зуба ( окклюзионно-дистальная поверхность)",
+    "output": "Пациент_010_therapy.json",
+    "status": "OK"
+  },
+  {
+    "file": "REP.PRIMARY_DENTIST_EXAMINATION_CKB (1) терапия.pdf",
+    "patient_id": "Пациент_011",
+    "category": "therapy",
+    "teeth": 1,
+    "prescriptions": 0,
+    "diagnosis": "Основной: K02.1 Кариес дентина 2.1 зуба ( дистально и медиально-ко нтактная пове",
+    "output": "Пациент_011_therapy.json",
+    "status": "OK"
+  },
+  {
+    "file": "REP.PRIMARY_DENTIST_EXAMINATION_CKB терапия.pdf",
+    "patient_id": "Пациент_012",
+    "category": "therapy",
+    "teeth": 3,
+    "prescriptions": 0,
+    "diagnosis": "Основной: K02.8 Другой кариес зубов 1.4-1.2-4.4",
+    "output": "Пациент_012_therapy.json",
+    "status": "OK"
+  },
+  {
+    "file": "агафонова.pdf",
+    "patient_id": "Пациент_013",
+    "category": "surgery",
+    "teeth": 1,
+    "prescriptions": 3,
+    "diagnosis": "Основной: K10.2 Воспалительные за болевания челюстей. Периимплантит 4.6",
+    "output": "Пациент_013_surgery.json",
+    "status": "OK"
+  },
+  {
+    "file": "айба 1 терапия.pdf",
+    "patient_id": "Пациент_014",
+    "category": "therapy",
+    "teeth": 1,
+    "prescriptions": 0,
+    "diagnosis": "Основной: K04.4 Острый апикальный периодонтит пульпарного происхождения (зуб 22)",
+    "output": "Пациент_014_therapy.json",
+    "status": "OK"
+  },
+  {
+    "file": "акимова 1 терапия.pdf",
+    "patient_id": "Пациент_015",
+    "category": "therapy",
+    "teeth": 2,
+    "prescriptions": 0,
+    "diagnosis": "Основной: K04.5 Хронический апикальный периодонтит, деструктивный, вне об острен",
+    "output": "Пациент_015_therapy.json",
+    "status": "OK"
+  },
+  {
+    "file": "акимова терапия.pdf",
+    "patient_id": "Пациент_016",
+    "category": "therapy",
+    "teeth": 1,
+    "prescriptions": 0,
+    "diagnosis": "Основной: K04.5 Хронический апикальный периодонтит, деструктивный, вне об острен",
+    "output": "Пациент_016_therapy.json",
+    "status": "OK"
+  },
+  {
+    "file": "ахмедова снятие швов.pdf",
+    "patient_id": "Пациент_017",
+    "category": "unknown",
+    "teeth": 1,
+    "prescriptions": 0,
+    "diagnosis": "Основной: K04.5 Хронический деструктивный периодонтит в стадии ремиссии 3.5 зуба",
+    "output": "Пациент_017_unknown.json",
+    "status": "OK"
+  },
+  {
+    "file": "ахмедова терапия.pdf",
+    "patient_id": "Пациент_018",
+    "category": "therapy",
+    "teeth": 7,
+    "prescriptions": 0,
+    "diagnosis": "Основной: K03.6 От ложения [на росты] на зубах",
+    "output": "Пациент_018_therapy.json",
+    "status": "OK"
+  },
+  {
+    "file": "ахмедова.pdf",
+    "patient_id": "Пациент_019",
+    "category": "surgery",
+    "teeth": 1,
+    "prescriptions": 3,
+    "diagnosis": "Основной: K02.2 Кариес цемента зуба 3.5 Со путствующее: K04.5 Хронический апикал",
+    "output": "Пациент_019_surgery.json",
+    "status": "OK"
+  },
+  {
+    "file": "белецкая.pdf",
+    "patient_id": "Пациент_020",
+    "category": "unknown",
+    "teeth": 3,
+    "prescriptions": 0,
+    "diagnosis": "Основной: K01.1 Дистопированный зуб 1.8 , 2.8, 3.8",
+    "output": "Пациент_020_unknown.json",
+    "status": "OK"
+  },
+  {
+    "file": "витько.pdf",
+    "patient_id": "Пациент_021",
+    "category": "unknown",
+    "teeth": 1,
+    "prescriptions": 0,
+    "diagnosis": "Основной: K01.1 Дистопированный зуб 2.8",
+    "output": "Пациент_021_unknown.json",
+    "status": "OK"
+  },
+  {
+    "file": "власов низ.pdf",
+    "patient_id": "Пациент_022",
+    "category": "surgery",
+    "teeth": 2,
+    "prescriptions": 3,
+    "diagnosis": "Основной: K01.1 Дистопированный зуб 3.8 Со путствующее: K04.5 Хронический дестру",
+    "output": "Пациент_022_surgery.json",
+    "status": "OK"
+  },
+  {
+    "file": "власов снятие швов.pdf",
+    "patient_id": "Пациент_023",
+    "category": "unknown",
+    "teeth": 3,
+    "prescriptions": 0,
+    "diagnosis": "Основной: K08.1 По теря 1.6, 2.7 зубов вследствие не счастного случая, удаления ",
+    "output": "Пациент_023_unknown.json",
+    "status": "OK"
+  },
+  {
+    "file": "власов.pdf",
+    "patient_id": "Пациент_024",
+    "category": "surgery",
+    "teeth": 3,
+    "prescriptions": 4,
+    "diagnosis": "Основной: K08.1 По теря 1.6, 2.7 зубов вследствие не счастного случая, удаления ",
+    "output": "Пациент_024_surgery.json",
+    "status": "OK"
+  },
+  {
+    "file": "воронкова Усова.pdf",
+    "patient_id": "Пациент_025",
+    "category": "unknown",
+    "teeth": 1,
+    "prescriptions": 0,
+    "diagnosis": "Основной: K04.5 Хронический апикальный фиброзный периодонтит в ремиссии зубов 25",
+    "output": "Пациент_025_unknown.json",
+    "status": "OK"
+  },
+  {
+    "file": "воронкова.pdf",
+    "patient_id": "Пациент_026",
+    "category": "unknown",
+    "teeth": 1,
+    "prescriptions": 0,
+    "diagnosis": "Основной: K01.1 Дистопированный зуб 1.8",
+    "output": "Пациент_026_unknown.json",
+    "status": "OK"
+  },
+  {
+    "file": "гармашова.pdf",
+    "patient_id": "Пациент_027",
+    "category": "surgery",
+    "teeth": 2,
+    "prescriptions": 3,
+    "diagnosis": "Основной: K04.5 Хронический апикальный периодонтит зуба 4.5",
+    "output": "Пациент_027_surgery.json",
+    "status": "OK"
+  },
+  {
+    "file": "голубева пластика.pdf",
+    "patient_id": "Пациент_028",
+    "category": "unknown",
+    "teeth": 4,
+    "prescriptions": 3,
+    "diagnosis": "Основной: K05.4 Пародонтоз, рецессия мягких тканей в области зуба 4.1",
+    "output": "Пациент_028_unknown.json",
+    "status": "OK"
+  },
+  {
+    "file": "голубева.pdf",
+    "patient_id": "Пациент_029",
+    "category": "unknown",
+    "teeth": 2,
+    "prescriptions": 0,
+    "diagnosis": "Основной: K05.4 Пародонтоз, рецессия мягких тканей в области зуба 4.1",
+    "output": "Пациент_029_unknown.json",
+    "status": "OK"
+  },
+  {
+    "file": "голубова.pdf",
+    "patient_id": "Пациент_030",
+    "category": "surgery",
+    "teeth": 7,
+    "prescriptions": 3,
+    "diagnosis": "Основной: K08.1 По теря зубов вследствие не счастного случая, удаления или локал",
+    "output": "Пациент_030_surgery.json",
+    "status": "OK"
+  },
+  {
+    "file": "григорьева.pdf",
+    "patient_id": "Пациент_031",
+    "category": "surgery",
+    "teeth": 2,
+    "prescriptions": 3,
+    "diagnosis": "Основной: K04.5 Хронический деструктивный периодонтит в стадии ремиссии 1.6 зуба",
+    "output": "Пациент_031_surgery.json",
+    "status": "OK"
+  },
+  {
+    "file": "денисов терапия.pdf",
+    "patient_id": "Пациент_032",
+    "category": "therapy",
+    "teeth": 1,
+    "prescriptions": 0,
+    "diagnosis": "Основной: K04.5 Хронический апикальный периодонтит (зуб 46)",
+    "output": "Пациент_032_therapy.json",
+    "status": "OK"
+  },
+  {
+    "file": "денисов-мельников.pdf",
+    "patient_id": "Пациент_033",
+    "category": "unknown",
+    "teeth": 1,
+    "prescriptions": 1,
+    "diagnosis": "Основной: K04.5 Хронический деструктивный периодонтит в стадии ремиссии 4.7 зуба",
+    "output": "Пациент_033_unknown.json",
+    "status": "OK"
+  },
+  {
+    "file": "денисова терапия.pdf",
+    "patient_id": "Пациент_034",
+    "category": "therapy",
+    "teeth": 1,
+    "prescriptions": 0,
+    "diagnosis": "Основной: K02.1 Кариес дентина (зубы 46,45)",
+    "output": "Пациент_034_therapy.json",
+    "status": "OK"
+  },
+  {
+    "file": "жукова.pdf",
+    "patient_id": "Пациент_035",
+    "category": "unknown",
+    "teeth": 1,
+    "prescriptions": 1,
+    "diagnosis": "Основной: K04.0 Пульпит хронический фиброзный 4.8",
+    "output": "Пациент_035_unknown.json",
+    "status": "OK"
+  },
+  {
+    "file": "казанина.pdf",
+    "patient_id": "Пациент_036",
+    "category": "unknown",
+    "teeth": 2,
+    "prescriptions": 3,
+    "diagnosis": "Основной: K04.5 Хронический апикальный периодонтит , в стадии об острения",
+    "output": "Пациент_036_unknown.json",
+    "status": "OK"
+  },
+  {
+    "file": "карибов.pdf",
+    "patient_id": "Пациент_037",
+    "category": "unknown",
+    "teeth": 0,
+    "prescriptions": 0,
+    "diagnosis": "Основной: K14.9 Болезнь языка не уточненная",
+    "output": "Пациент_037_unknown.json",
+    "status": "OK"
+  },
+  {
+    "file": "кариес терапия.pdf",
+    "patient_id": "Пациент_038",
+    "category": "therapy",
+    "teeth": 1,
+    "prescriptions": 0,
+    "diagnosis": "Основной: K02.1 Кариес дентина 2.1 зуба( при шеечная область вестибулярная повер",
+    "output": "Пациент_038_therapy.json",
+    "status": "OK"
+  },
+  {
+    "file": "карпова 3.6, 3.7 операция.pdf",
+    "patient_id": "Пациент_039",
+    "category": "surgery",
+    "teeth": 3,
+    "prescriptions": 3,
+    "diagnosis": "Основной: K04.5 Хронический деструктивный периодонтит в стадии ремиссии 3.6 зуба",
+    "output": "Пациент_039_surgery.json",
+    "status": "OK"
+  },
+  {
+    "file": "карпова 3.6, 3.7.pdf",
+    "patient_id": "Пациент_040",
+    "category": "unknown",
+    "teeth": 2,
+    "prescriptions": 0,
+    "diagnosis": "Основной: K04.5 Хронический деструктивный периодонтит в стадии ремиссии 3.6 зуба",
+    "output": "Пациент_040_unknown.json",
+    "status": "OK"
+  },
+  {
+    "file": "кирилин.pdf",
+    "patient_id": "Пациент_041",
+    "category": "unknown",
+    "teeth": 2,
+    "prescriptions": 0,
+    "diagnosis": "Основной: K08.1 По теря 2.6, 2.7 зубов вследствие не счастного случая, удаления ",
+    "output": "Пациент_041_unknown.json",
+    "status": "OK"
+  },
+  {
+    "file": "кириллина.pdf",
+    "patient_id": "Пациент_042",
+    "category": "unknown",
+    "teeth": 6,
+    "prescriptions": 1,
+    "diagnosis": "Основной: S02.5 Перелом зуба",
+    "output": "Пациент_042_unknown.json",
+    "status": "OK"
+  },
+  {
+    "file": "кодоркина.pdf",
+    "patient_id": "Пациент_043",
+    "category": "surgery",
+    "teeth": 4,
+    "prescriptions": 3,
+    "diagnosis": "Основной: K04.5 Хронический деструктивный периодонтит в стадии ремиссии 1.5, 3.7",
+    "output": "Пациент_043_surgery.json",
+    "status": "OK"
+  },
+  {
+    "file": "колпаков.pdf",
+    "patient_id": "Пациент_044",
+    "category": "surgery",
+    "teeth": 9,
+    "prescriptions": 3,
+    "diagnosis": "Основной: K04.5 Хронический деструктивный периодонтит в стадии ремиссии 1.8, 2.1",
+    "output": "Пациент_044_surgery.json",
+    "status": "OK"
+  },
+  {
+    "file": "кузнецова.pdf",
+    "patient_id": "Пациент_045",
+    "category": "unknown",
+    "teeth": 2,
+    "prescriptions": 0,
+    "diagnosis": null,
+    "output": "Пациент_045_unknown.json",
+    "status": "OK"
+  },
+  {
+    "file": "куль Усова.pdf",
+    "patient_id": "Пациент_046",
+    "category": "prosthetics",
+    "teeth": 1,
+    "prescriptions": 0,
+    "diagnosis": null,
+    "output": "Пациент_046_prosthetics.json",
+    "status": "OK"
+  },
+  {
+    "file": "куль усачев.pdf",
+    "patient_id": "Пациент_047",
+    "category": "surgery",
+    "teeth": 5,
+    "prescriptions": 0,
+    "diagnosis": "Основной: K04.5 К04.5 Хронический апикальный периодонтит 1.5,1.6,3.6 зубов в ста",
+    "output": "Пациент_047_surgery.json",
+    "status": "OK"
+  },
+  {
+    "file": "лацко осмотр после.pdf",
+    "patient_id": "Пациент_048",
+    "category": "unknown",
+    "teeth": 1,
+    "prescriptions": 0,
+    "diagnosis": "Основной: K04.5 Хронический деструктивный периодонтит в стадии ремиссии 2.6 зуба",
+    "output": "Пациент_048_unknown.json",
+    "status": "OK"
+  },
+  {
+    "file": "лацко.pdf",
+    "patient_id": "Пациент_049",
+    "category": "surgery",
+    "teeth": 2,
+    "prescriptions": 4,
+    "diagnosis": "Основной: K04.5 Хронический деструктивный периодонтит в стадии ремиссии 2.6 зуба",
+    "output": "Пациент_049_surgery.json",
+    "status": "OK"
+  },
+  {
+    "file": "ломилина.pdf",
+    "patient_id": "Пациент_050",
+    "category": "unknown",
+    "teeth": 1,
+    "prescriptions": 1,
+    "diagnosis": "Основной: K04.0 Пульпит хронический фиброзный 3.7",
+    "output": "Пациент_050_unknown.json",
+    "status": "OK"
+  },
+  {
+    "file": "лукин.pdf",
+    "patient_id": "Пациент_051",
+    "category": "unknown",
+    "teeth": 2,
+    "prescriptions": 0,
+    "diagnosis": "Основной: K04.5 Хронический деструктивный периодонтит в стадии об острения 1.8, ",
+    "output": "Пациент_051_unknown.json",
+    "status": "OK"
+  },
+  {
+    "file": "михайлов терапия.pdf",
+    "patient_id": "Пациент_052",
+    "category": "therapy",
+    "teeth": 1,
+    "prescriptions": 0,
+    "diagnosis": null,
+    "output": "Пациент_052_therapy.json",
+    "status": "OK"
+  },
+  {
+    "file": "михайлов.pdf",
+    "patient_id": "Пациент_053",
+    "category": "unknown",
+    "teeth": 4,
+    "prescriptions": 1,
+    "diagnosis": "Основной: K04.0 Пульпит хронический фиброзный 3.8",
+    "output": "Пациент_053_unknown.json",
+    "status": "OK"
+  },
+  {
+    "file": "михалкина.pdf",
+    "patient_id": "Пациент_054",
+    "category": "unknown",
+    "teeth": 4,
+    "prescriptions": 3,
+    "diagnosis": null,
+    "output": "Пациент_054_unknown.json",
+    "status": "OK"
+  },
+  {
+    "file": "паничкина.pdf",
+    "patient_id": "Пациент_055",
+    "category": "unknown",
+    "teeth": 2,
+    "prescriptions": 1,
+    "diagnosis": "Основной: K04.5 Хронический деструктивный периодонтит в стадии ремиссии 3.7, 3.6",
+    "output": "Пациент_055_unknown.json",
+    "status": "OK"
+  },
+  {
+    "file": "пенчук Усова.pdf",
+    "patient_id": "Пациент_056",
+    "category": "unknown",
+    "teeth": 2,
+    "prescriptions": 0,
+    "diagnosis": "Основной: K08.1 По теря зубов вследствие не счастного случая, удаления или локал",
+    "output": "Пациент_056_unknown.json",
+    "status": "OK"
+  },
+  {
+    "file": "пенчук.pdf",
+    "patient_id": "Пациент_057",
+    "category": "surgery",
+    "teeth": 7,
+    "prescriptions": 3,
+    "diagnosis": "Основной: K08.1 По теря зубов вследствие не счастного случая, удаления или локал",
+    "output": "Пациент_057_surgery.json",
+    "status": "OK"
+  },
+  {
+    "file": "повторное эндо 3.6 терапия.pdf",
+    "patient_id": "Пациент_058",
+    "category": "therapy",
+    "teeth": 2,
+    "prescriptions": 0,
+    "diagnosis": "Основной: K04.5 Хронический апикальный периодонтит 3.6 зуба в стадии ремиссии",
+    "output": "Пациент_058_therapy.json",
+    "status": "OK"
+  },
+  {
+    "file": "попова.pdf",
+    "patient_id": "Пациент_059",
+    "category": "surgery",
+    "teeth": 2,
+    "prescriptions": 3,
+    "diagnosis": "Основной: K10.2 Воспалительные за болевания челюстей, периимплантит 1.4, 1.8",
+    "output": "Пациент_059_surgery.json",
+    "status": "OK"
+  },
+  {
+    "file": "пучкова.pdf",
+    "patient_id": "Пациент_060",
+    "category": "unknown",
+    "teeth": 9,
+    "prescriptions": 0,
+    "diagnosis": "Основной: K08.1 По теря 1.7, 1.6, 1.5, 1.4, 2.4, 2.6 зубов вследствие не счастно",
+    "output": "Пациент_060_unknown.json",
+    "status": "OK"
+  },
+  {
+    "file": "репкина.pdf",
+    "patient_id": "Пациент_061",
+    "category": "unknown",
+    "teeth": 2,
+    "prescriptions": 0,
+    "diagnosis": "Основной: K08.1 По теря 1.6, 4.6 зубов вследствие не счастного случая, удаления ",
+    "output": "Пациент_061_unknown.json",
+    "status": "OK"
+  },
+  {
+    "file": "реэндо терапия.pdf",
+    "patient_id": "Пациент_062",
+    "category": "therapy",
+    "teeth": 1,
+    "prescriptions": 0,
+    "diagnosis": "Основной: K04.5 Хронический апикальный периодонтит в стадии об острения 2.7 зуба",
+    "output": "Пациент_062_therapy.json",
+    "status": "OK"
+  },
+  {
+    "file": "рознатовская.pdf",
+    "patient_id": "Пациент_063",
+    "category": "surgery",
+    "teeth": 3,
+    "prescriptions": 3,
+    "diagnosis": "Основной: K04.5 Хронический апикальный периодонтит 1.5 Со путствующее: K08.1 По ",
+    "output": "Пациент_063_surgery.json",
+    "status": "OK"
+  },
+  {
+    "file": "русецкий.pdf",
+    "patient_id": "Пациент_064",
+    "category": "unknown",
+    "teeth": 1,
+    "prescriptions": 0,
+    "diagnosis": "Основной: K10.2 Воспалительные за болевания челюстей , периимплантит 3.6",
+    "output": "Пациент_064_unknown.json",
+    "status": "OK"
+  },
+  {
+    "file": "салахова.pdf",
+    "patient_id": "Пациент_065",
+    "category": "surgery",
+    "teeth": 1,
+    "prescriptions": 2,
+    "diagnosis": "Основной: K08.1 По теря 3.6 зуба вследствие не счастного случая, удаления или ло",
+    "output": "Пациент_065_surgery.json",
+    "status": "OK"
+  },
+  {
+    "file": "тихонов.pdf",
+    "patient_id": "Пациент_066",
+    "category": "unknown",
+    "teeth": 0,
+    "prescriptions": 0,
+    "diagnosis": null,
+    "output": "Пациент_066_unknown.json",
+    "status": "OK"
+  },
+  {
+    "file": "устенко операция.pdf",
+    "patient_id": "Пациент_067",
+    "category": "surgery",
+    "teeth": 4,
+    "prescriptions": 3,
+    "diagnosis": "Основной: K04.5 Хронический деструктивный периодонтит в стадии ремиссии 2.5, 3.7",
+    "output": "Пациент_067_surgery.json",
+    "status": "OK"
+  },
+  {
+    "file": "федик.pdf",
+    "patient_id": "Пациент_068",
+    "category": "surgery",
+    "teeth": 1,
+    "prescriptions": 3,
+    "diagnosis": "Основной: K08.1 По теря 1.7 зубов вследствие не счастного случая, удаления или л",
+    "output": "Пациент_068_surgery.json",
+    "status": "OK"
+  },
+  {
+    "file": "хамин консультация.pdf",
+    "patient_id": "Пациент_069",
+    "category": "consultation",
+    "teeth": 1,
+    "prescriptions": 0,
+    "diagnosis": "Основной: K10.2 Воспалительные за болевания челюстей, периимплантит 3.6",
+    "output": "Пациент_069_consultation.json",
+    "status": "OK"
+  },
+  {
+    "file": "хамин операция.pdf",
+    "patient_id": "Пациент_070",
+    "category": "surgery",
+    "teeth": 1,
+    "prescriptions": 3,
+    "diagnosis": "Основной: K10.2 Воспалительные за болевания челюстей , периимплантит 3.6",
+    "output": "Пациент_070_surgery.json",
+    "status": "OK"
+  },
+  {
+    "file": "хамин.pdf",
+    "patient_id": "Пациент_071",
+    "category": "surgery",
+    "teeth": 2,
+    "prescriptions": 3,
+    "diagnosis": "Основной: K08.1 По теря 1.6, 3.6 зубов вследствие не счастного случая, удаления ",
+    "output": "Пациент_071_surgery.json",
+    "status": "OK"
+  },
+  {
+    "file": "черная.pdf",
+    "patient_id": "Пациент_072",
+    "category": "unknown",
+    "teeth": 1,
+    "prescriptions": 0,
+    "diagnosis": "Основной: K04.5 Хронический деструктивный периодонтит в стадии ремиссии 2.8 зуба",
+    "output": "Пациент_072_unknown.json",
+    "status": "OK"
+  },
+  {
+    "file": "шешенина.pdf",
+    "patient_id": "Пациент_073",
+    "category": "surgery",
+    "teeth": 2,
+    "prescriptions": 2,
+    "diagnosis": "Основной: K08.1 По теря 4.6, 4.7 зубов вследствие не счастного случая, удаления ",
+    "output": "Пациент_073_surgery.json",
+    "status": "OK"
+  },
+  {
+    "file": "эндо 47 терапия.pdf",
+    "patient_id": "Пациент_074",
+    "category": "therapy",
+    "teeth": 1,
+    "prescriptions": 0,
+    "diagnosis": "Основной: K04.1 Некроз пульпы 4.7 зуба",
+    "output": "Пациент_074_therapy.json",
+    "status": "OK"
+  },
+  {
+    "file": "юрин.pdf",
+    "patient_id": "Пациент_075",
+    "category": "surgery",
+    "teeth": 1,
+    "prescriptions": 3,
+    "diagnosis": "Основной: K04.5 Хронический деструктивный периодонтит в стадии ремиссии 1.1 зуба",
+    "output": "Пациент_075_surgery.json",
+    "status": "OK"
+  },
+  {
+    "file": "якунина.pdf",
+    "patient_id": "Пациент_076",
+    "category": "surgery",
+    "teeth": 14,
+    "prescriptions": 3,
+    "diagnosis": "Основной: K04.5 Хронический деструктивный периодонтит в стадии ремиссии 2.4, 2.5",
+    "output": "Пациент_076_surgery.json",
+    "status": "OK"
+  }
+]
