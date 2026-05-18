@@ -87,6 +87,8 @@ class GemmaLLMProvider(LlamaCppLLMProvider):
             max_tokens=max_tokens,
             temperature=temperature,
             response_format={"type": "json_object"},
+            repeat_penalty=1.1,
+            frequency_penalty=0.2,
         )
 
         elapsed = time.monotonic() - start

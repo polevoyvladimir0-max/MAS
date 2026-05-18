@@ -7,7 +7,7 @@
 #   nohup python -m celery -A workers.celery_app worker --loglevel=info --pool=solo > /tmp/mas_worker.log 2>&1 &
 
 # ── Infra ──────────────────────────────────────────────────────────────────
-export DATABASE_URL="postgresql+asyncpg://dental:dental_secret@localhost:5433/dental_agent"
+export DATABASE_URL="postgresql+asyncpg://dental:dental_secret@localhost:5434/dental_agent"
 export CELERY_BROKER_URL="redis://localhost:6380/0"
 export CELERY_RESULT_BACKEND="redis://localhost:6380/1"
 export MINIO_ENDPOINT="http://localhost:9001"
@@ -20,12 +20,12 @@ export MINIO_USE_SSL="false"
 export ASR_PROVIDER="faster_whisper"
 export WHISPER_MODEL_SIZE="medium"
 export WHISPER_MODELS_DIR="/mnt/data/models/whisper"
-export WHISPER_DEVICE="cuda"
-export WHISPER_COMPUTE_TYPE="float16"
+export WHISPER_DEVICE="cpu"
+export WHISPER_COMPUTE_TYPE="int8"
 
 # ── LLM (Gemma 4 26B-A4B MoE via llama-cpp) ──────────────────────────────
 export LLM_PROVIDER="gemma"
-export LLM_MODEL_PATH="/mnt/data/models/llm/gemma-4-26B-A4B-it-Q4_K_M.gguf"
+export LLM_MODEL_PATH="/mnt/data/models/llm/gemma-4-26B-A4B-it-merged-v2-Q4_K_M.gguf"
 export LLM_N_GPU_LAYERS="20"
 export LLM_N_CTX="10240"
 export LLM_MAX_TOKENS="4096"  # 2048 truncates JSON on long transcripts (>5000 chars)
